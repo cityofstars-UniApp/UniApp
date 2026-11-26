@@ -1,6 +1,6 @@
-# Feature Workflow — dsh 原版完整流程（GitHub Actions 式）
+# Feature Workflow — 迁自 dsh 的项目流程（GitHub Actions 式）
 
-> **定位**：本文件描述与 [deepseek-harness](../Harness/reference-repos/deepseek-harness) **完全相同**的流程，不裁剪。
+> **定位**：本文件描述迁自 [deepseek-harness](../Harness/reference-repos/deepseek-harness)、按本项目单语言约定适配的流程。
 > 本仓根 `C:\Projects\UniApp\` = dsh 同构仓根布局（`.agents/` 治理目录 + `.github/` 门/workflow 目录）；
 > GitHub 侧机制已全部实体拷贝到 `.github/`，原版链接一律指向 `../Harness/reference-repos/deepseek-harness/`。
 > **执法强度由仓库变量渐进控制**：每个门读 `MERGE_POLICY_*` 变量，`off`（跳过）/ `report`（跑但不拦截）/ `block`（拦截），
@@ -18,7 +18,7 @@ Issue(模板+标签) ─► Project 看板分拣 ─► feat 分支 ─► 实�
 ```
 
 双轨制：**Issue = 工单层**（GitHub 外部可见，进 Project 看板）；**Agent Note = 决策层**（`.agents/notes/`，AI 治理）。
-两层并存，PR 同时挂着两者——dsh 案例实证（[2026-11-15-client-config-sync](../Harness/reference-repos/deepseek-harness/.agents/notes/implemented/architecture/2026-11-15-client-config-sync.md)：Issue 起头，笔记三件套随 PR 进仓）。
+两层并存，PR 同时挂着两者——dsh 案例实证（[2026-11-15-client-config-sync](../Harness/reference-repos/deepseek-harness/.agents/notes/implemented/architecture/2026-11-15-client-config-sync.md)：Issue 起头，决策笔记随 PR 进仓）。
 
 ---
 
@@ -147,7 +147,7 @@ pre-commit：lint `--fix` 回填 + whitespace 检查；pre-push：全量 typeche
 2. 笔记 `proposed/` → `implemented/`：`Status: implemented`、`## Proposal` → `## Decision`（现在时）、
    AC+Risks → `## Consequences`；格式门拒绝 implemented 里残留 `## Proposal`/`## Plan`/`## Migration plan`/`## Acceptance criteria`；
 3. 对照实现核实路径/名称/机制（[dsh-code-review](.agents/skills/dsh-code-review/SKILL.md)：Implemented notes match shipped reality）；
-4. dsh 本地还有 pre-merge-commit 钩子位（[lefthook.yml](../Harness/reference-repos/deepseek-harness/lefthook.yml)：translation pairing + archived notes 检查）。
+4. 本地 pre-merge-commit 钩子保留 archived notes 检查（[lefthook.yml](lefthook.yml)）。
 
 ---
 
@@ -176,14 +176,14 @@ pre-commit：lint `--fix` 回填 + whitespace 检查；pre-push：全量 typeche
 | 仓根脚本 | `scripts/pre-merge-check.ts` 必须存在（dsh 版查发布清单/升级指南/契约；换项目自写对应物） |
 | 本地 | `node scripts/install-lefthook.mjs` 装 [lefthook.yml](lefthook.yml) |
 
-## 11. 沙盘镜像清单（本轮新增 37 文件）
+## 11. dsh 迁移清单（按本项目适配）
 
 | 沙盘位置 | 内容 | dsh 原件根 |
 |---|---|---|
 | `.github/AGENTS.md` | .github 治理总说明（本文件 §7 权威） | [.github/AGENTS.md](../Harness/reference-repos/deepseek-harness/.github/AGENTS.md) |
 | `.github/pull_request_template.md` | PR 四节模板 | [.github/pull_request_template.md](../Harness/reference-repos/deepseek-harness/.github/pull_request_template.md) |
 | `.github/ISSUE_TEMPLATE/`（4 文件） | feature/bug/task/config 表单 | [.github/ISSUE_TEMPLATE/](../Harness/reference-repos/deepseek-harness/.github/ISSUE_TEMPLATE/feature.md) |
-| `.github/issue-management/`（11 文件） | 门脚本目录：policy.mjs + rules.mjs + lifecycle.mjs + github.mjs + pull-request.mjs + 测试 + config.json + selective-preflight.json + 双语 README | [.github/issue-management/](../Harness/reference-repos/deepseek-harness/.github/issue-management/README.md) |
+| `.github/issue-management/` | 门脚本目录：policy.mjs + rules.mjs + lifecycle.mjs + github.mjs + pull-request.mjs + 测试 + config.json + selective-preflight.json + README | [.github/issue-management/](../Harness/reference-repos/deepseek-harness/.github/issue-management/README.md) |
 | `.github/review-ownership/`（12 文件） | 门脚本目录：check-approval.mjs + author-weight.mjs + blame-ownership.mjs + blame-production.py + 测试 + approval-policy.json | [.github/review-ownership/](../Harness/reference-repos/deepseek-harness/.github/review-ownership/README.md) |
 | `.github/workflows/`（+7） | issue-policy / issue-lifecycle / pr-check-on-head-branch / pr-check-after-approve / pr-check-on-base-branch / weighted-approval / weighted-approval-review-event | [.github/workflows/](../Harness/reference-repos/deepseek-harness/.github/workflows/issue-policy.yml) |
 | 此前已有 | lefthook.yml、ci.yml、notes/README.md、5 个 skill | — |

@@ -4,7 +4,7 @@ This file defines the document tiers, placement rules, and writing rules for `do
 
 ## Language policy
 
-All original documentation in this repository is English. There are no `.zh.md` counterparts, no `.i18n.yaml` consistency records, and no translation-pairing gate. The two process manuals at the repository root ([feature-workflow.md](../feature-workflow.md), [feature-workflow-pipeline.md](../feature-workflow-pipeline.md)) predate this policy and stay in Chinese. Mirrored files under `.agents/` and `.github/` are verbatim copies of dsh originals and keep the original's form; feature-workflow.md §11 owns the mirror inventory.
+Each document has one maintained language version. Original documentation under `docs/` is English; existing Chinese documents retain their language. Files under `.agents/` and `.github/` are adapted from dsh for this repository; feature-workflow.md §11 owns the migration inventory.
 
 ## The tier taxonomy: one home per fact
 
