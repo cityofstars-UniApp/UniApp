@@ -31,17 +31,17 @@ Issue(模板+标签) ─► Project 看板分拣 ─► feat 分支 ─► 实�
 1. **入口表单**（沙盘 [.github/ISSUE_TEMPLATE/](.github/ISSUE_TEMPLATE/feature.md) · [原件](../Harness/reference-repos/deepseek-harness/.github/ISSUE_TEMPLATE/feature.md)）：
    `feature.md`（Motivation + Behavior 两节）/ `bug.md` / `task.md`，由 `config.yml` 控制表单集。
    Behavior 节 = 可观察验收的雏形。
-2. **Issue 侧纪律**（[rules.mjs](.github/issue-management/rules.mjs) 的 `validateIssue`（镜像））：
+2. **Issue 侧纪律**（[rules.mjs](https://github.com/cityofstars-UniApp/governance/blob/main/.github/issue-management/rules.mjs) 的 `validateIssue`（治理仓维护，本仓不存副本））：
    原生 type 五选一（Idea/Feature/Bug/Research/Task，表单 frontmatter 自动挂）；
    必须进 Project 看板并有合法 Status；Priority 是看板字段（空或 P0–P3），**不是标签**；
    **Issue 禁用 `kind/*` 与旧版标签**——`kind/*` 是 PR 专用（见 Stage 6）。
-3. **看板**（[issue-management/config.json](.github/issue-management/config.json)（镜像））：GitHub Project #1，
+3. **看板**（[issue-management/config.json](https://github.com/cityofstars-UniApp/governance/blob/main/.github/issue-management/config.json)（治理仓默认值，本仓以 `with:` 覆盖））：GitHub Project #1，
    Status 字段七态 `Inbox / Backlog / Ready / In progress / In review / Done / No action`，
    另有 `Priority` 与 `Start Date` 字段（时区 Asia/Shanghai）。
 
-**门（自动化）**：[issue-lifecycle.yml](.github/workflows/issue-lifecycle.yml)（镜像）监听 Issue 的
+**门（自动化）**：[issue-lifecycle.yml](.github/workflows/issue-lifecycle.yml)（薄壳，调 governance）监听 Issue 的
 opened/edited/labeled/unlabeled/closed/typed/field_* 全部事件 + PR 事件，整个 job 只调
-`node .github/issue-management/policy.mjs lifecycle`——把 Issue 摆进 Project、同步 Status。
+[`policy.mjs lifecycle`](https://github.com/cityofstars-UniApp/governance/blob/main/.github/issue-management/policy.mjs)（脚本从 governance 检出）——把 Issue 摆进 Project、同步 Status。
 接线需要 Issue 治理 GitHub App（见 §10）。
 
 ---
@@ -107,7 +107,7 @@ pre-commit：lint `--fix` 回填 + whitespace 检查；pre-push：全量 typeche
 | Testing | 每条测试一个条目 + `<details><summary>Proof</summary>` 折叠证据 |
 | AI Usage | [ai-declaration](https://ai-declaration.md) 徽章（v0.1.2）+ 五阶段表：breakdown/design/testing/implementation/review 各标级别与参与度 % |
 
-**PR 标签纪律**（[issue-management/README.md](.github/issue-management/README.md)（镜像）· [原件](../Harness/reference-repos/deepseek-harness/.github/issue-management/README.md)，由 `rules.mjs` 的 `validatePullRequest` 执法）：
+**PR 标签纪律**（[issue-management/README.md](https://github.com/cityofstars-UniApp/governance/blob/main/.github/issue-management/README.md)（治理仓 live 版，本仓不再有副本），由 `rules.mjs` 的 `validatePullRequest` 执法）：
 恰好一个 `kind/*`（六选一：`kind/feature` / `kind/bug-fix` / `kind/doc` / `kind/testing` / `kind/cleanup` / `kind/dependency`；旧别名如 `kind/bug`、`feature` 已退役封存，重建即红）、
 至少一个 `area/*`、至多一个 `p0-p3`，且 **PR Priority 必须等于被解决 Issue 的最高 Priority**（被解决 Issue 全部没设 Priority 时 PR 可省）。`source/*` 仅限 Issue，PR 挂了即红。
 
@@ -167,10 +167,10 @@ pre-commit：lint `--fix` 回填 + whitespace 检查；pre-push：全量 typeche
 
 | 项 | 内容 |
 |---|---|
-| GitHub App ×2 | Issue 治理 App（`issues:read`、`org-projects:read`）+ 审批 App（`checks:write`）；对应 vars `DSH_ISSUE_APP_CLIENT_ID`、`DSH_APPROVAL_APP_CLIENT_ID`、`DSH_APPROVAL_APP_SLUG`；secrets `DSH_ISSUE_APP_PRIVATE_KEY`、`DSH_APPROVAL_APP_PRIVATE_KEY` |
+| GitHub App ×2 | Issue 治理 App（`issues: read & write` + `organization-projects: read & write`，以治理仓 `lifecycle.mjs` 的写操作为准——它要 `addProjectV2ItemById` / `updateProjectV2ItemFieldValue`；本行早前误记为只读，已修正）+ 审批 App（`checks:write`）；对应 vars `DSH_ISSUE_APP_CLIENT_ID`、`DSH_APPROVAL_APP_CLIENT_ID`、`DSH_APPROVAL_APP_SLUG`；secrets `DSH_ISSUE_APP_PRIVATE_KEY`、`DSH_APPROVAL_APP_PRIVATE_KEY` |
 | Secret ×1 | `DSH_RECHECK_LABEL_TOKEN`（Recheck 门打标签用） |
 | Repo variables ×3 | `MERGE_POLICY_MASTER_DIFF` / `MERGE_POLICY_PRE_MERGE` / `MERGE_POLICY_HEAD_DIFF`——**先全 `report`，观察门真的绿，再逐门 `block`**；缺省=report |
-| GitHub Project | Project #1，Status 七态 + Priority + Start Date 字段，与 [config.json](.github/issue-management/config.json) 对齐 |
+| GitHub Project | Project #1，Status 七态 + Priority + Start Date 字段，与 [config.json](https://github.com/cityofstars-UniApp/governance/blob/main/.github/issue-management/config.json) 对齐 |
 | 分支保护 | master：require PR；required checks 按检查名勾选：`Issue policy`、`Policy / Master Change`、`Policy / Pre-Merge Check`、`all checks passed`、weighted approval 状态、`Policy / Approve Check`、`Policy / Reviewer Check` |
 | 外部 action | `deepseek-harness/deepseek-harness-check`（master-diff / review / recheck 三个 check 的本体）——fork 该仓或自实现 |
 | 仓根脚本 | `scripts/pre-merge-check.ts` 必须存在（dsh 版查发布清单/升级指南/契约；换项目自写对应物） |
@@ -183,7 +183,7 @@ pre-commit：lint `--fix` 回填 + whitespace 检查；pre-push：全量 typeche
 | `.github/AGENTS.md` | .github 治理总说明（本文件 §7 权威） | [.github/AGENTS.md](../Harness/reference-repos/deepseek-harness/.github/AGENTS.md) |
 | `.github/pull_request_template.md` | PR 四节模板 | [.github/pull_request_template.md](../Harness/reference-repos/deepseek-harness/.github/pull_request_template.md) |
 | `.github/ISSUE_TEMPLATE/`（4 文件） | feature/bug/task/config 表单 | [.github/ISSUE_TEMPLATE/](../Harness/reference-repos/deepseek-harness/.github/ISSUE_TEMPLATE/feature.md) |
-| `.github/issue-management/` | 门脚本目录：policy.mjs + rules.mjs + lifecycle.mjs + github.mjs + pull-request.mjs + 测试 + config.json + selective-preflight.json + README | [.github/issue-management/](../Harness/reference-repos/deepseek-harness/.github/issue-management/README.md) |
+| `issue-management/`（已迁出） | 门脚本目录（policy.mjs + rules.mjs + lifecycle.mjs + github.mjs + pull-request.mjs + 测试 + config.json + selective-preflight.json + README）已迁至 [cityofstars-UniApp/governance](https://github.com/cityofstars-UniApp/governance)，本仓只留两条薄壳 workflow 调用 | [governance/issue-management/README.md](https://github.com/cityofstars-UniApp/governance/blob/main/.github/issue-management/README.md) |
 | `.github/review-ownership/`（12 文件） | 门脚本目录：check-approval.mjs + author-weight.mjs + blame-ownership.mjs + blame-production.py + 测试 + approval-policy.json | [.github/review-ownership/](../Harness/reference-repos/deepseek-harness/.github/review-ownership/README.md) |
 | `.github/workflows/`（+7） | issue-policy / issue-lifecycle / pr-check-on-head-branch / pr-check-after-approve / pr-check-on-base-branch / weighted-approval / weighted-approval-review-event | [.github/workflows/](../Harness/reference-repos/deepseek-harness/.github/workflows/issue-policy.yml) |
 | 此前已有 | lefthook.yml、ci.yml、notes/README.md、5 个 skill | — |
