@@ -9,7 +9,6 @@ network_proxy = true
 [permissions.uniapp-git-github.filesystem.'C:\Projects\cityofstars-UniApp\UniApp']
 "." = "write"
 ".git" = "write"
-".agents" = "write"
 ".codex" = "read"
 ".aws" = "read"
 

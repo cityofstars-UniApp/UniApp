@@ -1,7 +1,7 @@
 # Feature Workflow — 迁自 dsh 的项目流程（GitHub Actions 式）
 
 > **定位**：本文件描述迁自 [deepseek-harness](../Harness/reference-repos/deepseek-harness)、按本项目单语言约定适配的流程。
-> 本仓根 `C:\Projects\UniApp\` = dsh 同构仓根布局（`.agents/` 治理目录 + `.github/` 门/workflow 目录）；
+> 本仓根 `C:\Projects\UniApp\` = dsh 同构仓根布局（`.codex/` 治理目录 + `.github/` 门/workflow 目录）；
 > GitHub 侧机制已全部实体拷贝到 `.github/`，原版链接一律指向 `../Harness/reference-repos/deepseek-harness/`。
 > **执法强度由仓库变量渐进控制**：每个门读 `MERGE_POLICY_*` 变量，`off`（跳过）/ `report`（跑但不拦截）/ `block`（拦截），
 > 缺省或未知值一律按 `report`——dsh 自己上线新门就是先 `report` 观察再转 `block`，单人仓库同样适用：先全链 `report`，验证门真的绿，再逐门 `block`。
@@ -17,7 +17,7 @@ Issue(模板+标签) ─► Project 看板分拣 ─► feat 分支 ─► 实�
         └── Issue policy 咬合 ◄──┘（PR 必须 Fixes/Refs 合法 Issue）
 ```
 
-双轨制：**Issue = 工单层**（GitHub 外部可见，进 Project 看板）；**Agent Note = 决策层**（`.agents/notes/`，AI 治理）。
+双轨制：**Issue = 工单层**（GitHub 外部可见，进 Project 看板）；**Agent Note = 决策层**（`.codex/notes/`，AI 治理）。
 两层并存，PR 同时挂着两者——dsh 案例实证（[2026-11-15-client-config-sync](../Harness/reference-repos/deepseek-harness/.agents/notes/implemented/architecture/2026-11-15-client-config-sync.md)：Issue 起头，决策笔记随 PR 进仓）。
 
 ---
@@ -66,7 +66,7 @@ git switch -c feat/<topic> master
 ```
 
 - 深度决策（架构/安全/所有权边界）动笔前先写 Agent Note（骨架与 Alternatives 强制规则见
-  [.agents/notes/README.md](.agents/notes/README.md)（镜像）· [原件](../Harness/reference-repos/deepseek-harness/.agents/notes/README.md)），
+  [.codex/notes/README.md](.codex/notes/README.md)（镜像）· [原件](../Harness/reference-repos/deepseek-harness/.agents/notes/README.md)），
   笔记随 PR 同车进仓——工单层与决策层在同一个 review 里。
 - **机制与迁移分离**：架构落地与存量迁移分两个 PR（dsh 案例：机制 175 文件、迁移 104 文件分层合并）。
 
@@ -78,8 +78,8 @@ git switch -c feat/<topic> master
 
 - 提交单元化：`refactor/fix/docs/test` 分类清晰，每个提交一个可复核单元；
 - 笔记 AC 的每条断言有对应测试；
-- 文档同改动（[code-review 阻断要求 "Docs match the code"](.agents/skills/dsh-code-review/SKILL.md)）；
-- 测试按 [.agents/skills/dsh-ci-test-reliability/SKILL.md](.agents/skills/dsh-ci-test-reliability/SKILL.md)（镜像）：
+- 文档同改动（[code-review 阻断要求 "Docs match the code"](.codex/skills/dsh-code-review/SKILL.md)）；
+- 测试按 [.codex/skills/dsh-ci-test-reliability/SKILL.md](.codex/skills/dsh-ci-test-reliability/SKILL.md)（镜像）：
   四层拓扑假设、`listen(0)`/`mkdtemp` 原子分配、全局状态捕获-恢复、Windows 平台语义、
   同步于状态而非 sleep、dispose 到静止、negative control、拒绝 flake-mask 修法。
 
@@ -90,7 +90,7 @@ git switch -c feat/<topic> master
 **钩子自动**（[lefthook.yml](lefthook.yml)（镜像）· [原件](../Harness/reference-repos/deepseek-harness/lefthook.yml)）：
 pre-commit：lint `--fix` 回填 + whitespace 检查；pre-push：全量 typecheck。
 
-**人工选证据**：按变更面选最窄证据（[.agents/skills/dsh-pre-push-checks/SKILL.md](.agents/skills/dsh-pre-push-checks/SKILL.md)（镜像））：
+**人工选证据**：按变更面选最窄证据（[.codex/skills/dsh-pre-push-checks/SKILL.md](.codex/skills/dsh-pre-push-checks/SKILL.md)（镜像））：
 包行为→拥有该行为的聚焦用例；文档/笔记→doc-sync；UI→检查循环+GIF；构建/导出→build+冒烟。
 原则：本地快、CI 全（lefthook 头注释原话 "CI owns the full repository-wide gate matrix"）。
 
@@ -111,7 +111,7 @@ pre-commit：lint `--fix` 回填 + whitespace 检查；pre-push：全量 typeche
 恰好一个 `kind/*`（六选一：`kind/feature` / `kind/bug-fix` / `kind/doc` / `kind/testing` / `kind/cleanup` / `kind/dependency`；旧别名如 `kind/bug`、`feature` 已退役封存，重建即红）、
 至少一个 `area/*`、至多一个 `p0-p3`，且 **PR Priority 必须等于被解决 Issue 的最高 Priority**（被解决 Issue 全部没设 Priority 时 PR 可省）。`source/*` 仅限 Issue，PR 挂了即红。
 
-格式权威：[.agents/skills/dsh-pr-description/SKILL.md](.agents/skills/dsh-pr-description/SKILL.md)（镜像）· [原件](../Harness/reference-repos/deepseek-harness/.agents/skills/dsh-pr-description/SKILL.md)。UI 行为变更必附 GIF。
+格式权威：[.codex/skills/dsh-pr-description/SKILL.md](.codex/skills/dsh-pr-description/SKILL.md)（镜像）· [原件](../Harness/reference-repos/deepseek-harness/.agents/skills/dsh-pr-description/SKILL.md)。UI 行为变更必附 GIF。
 
 ---
 
@@ -141,20 +141,20 @@ pre-commit：lint `--fix` 回填 + whitespace 检查；pre-push：全量 typeche
 
 ## Stage 8 — 合并 + 笔记流转
 
-**同一提交内完成**（规则：[notes/README 的 Moving between lifecycles](.agents/notes/README.md)）：
+**同一提交内完成**（规则：[notes/README 的 Moving between lifecycles](.codex/notes/README.md)）：
 
 1. PR 过全链后合入 master；
 2. 笔记 `proposed/` → `implemented/`：`Status: implemented`、`## Proposal` → `## Decision`（现在时）、
    AC+Risks → `## Consequences`；格式门拒绝 implemented 里残留 `## Proposal`/`## Plan`/`## Migration plan`/`## Acceptance criteria`；
-3. 对照实现核实路径/名称/机制（[dsh-code-review](.agents/skills/dsh-code-review/SKILL.md)：Implemented notes match shipped reality）；
+3. 对照实现核实路径/名称/机制（[dsh-code-review](.codex/skills/dsh-code-review/SKILL.md)：Implemented notes match shipped reality）；
 4. 本地 pre-merge-commit 钩子保留 archived notes 检查（[lefthook.yml](lefthook.yml)）。
 
 ---
 
 ## Stage 9 — 终身维护
 
-与前版一致（[.agents/notes/README.md](.agents/notes/README.md) Archiving and deletion 节 +
-[.agents/skills/dsh-archive-agent-notes/SKILL.md](.agents/skills/dsh-archive-agent-notes/SKILL.md)（镜像））：
+与前版一致（[.codex/notes/README.md](.codex/notes/README.md) Archiving and deletion 节 +
+[.codex/skills/dsh-archive-agent-notes/SKILL.md](.codex/skills/dsh-archive-agent-notes/SKILL.md)（镜像））：
 
 - **事实同步**：代码挪路径/改名/改默认值 → 同一改动更新笔记事实（[implemented/AGENTS.md](../Harness/reference-repos/deepseek-harness/.agents/notes/implemented/AGENTS.md)）；
 - **取代**：新笔记触发同域旧笔记审计——完全取代可整合删除（保全独特理由，修复入链），部分取代互链；

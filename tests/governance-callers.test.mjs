@@ -87,7 +87,7 @@ const templates = [
   '.github/ISSUE_TEMPLATE/feature.md',
   '.github/ISSUE_TEMPLATE/task.md',
   '.github/pull_request_template.md',
-  '.agents/skills/dsh-pr-description/SKILL.md',
+  '.codex/skills/dsh-pr-description/SKILL.md',
 ]
 
 test('keeps the Issue and PR templates that the governance policy validates', () => {
