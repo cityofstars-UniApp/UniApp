@@ -1,0 +1,21 @@
+default_permissions = "uniapp-git-github"
+
+[features]
+network_proxy = true
+
+[permissions.uniapp-git-github.filesystem]
+":root" = "read"
+
+[permissions.uniapp-git-github.filesystem.'C:\Projects\cityofstars-UniApp\UniApp']
+"." = "write"
+".git" = "write"
+".agents" = "write"
+".codex" = "read"
+".aws" = "read"
+
+[permissions.uniapp-git-github.network]
+enabled = true
+
+[permissions.uniapp-git-github.network.domains]
+"**.github.com" = "allow"
+"**.githubusercontent.com" = "allow"
