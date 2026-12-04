@@ -29,7 +29,7 @@ permissions:
 jobs:
   lifecycle:
     name: Issue lifecycle
-    uses: cityofstars-UniApp/governance/.github/workflows/issue-lifecycle.yml@main
+    uses: cityofstars-UniApp/.github/.github/workflows/issue-lifecycle.yml@main
     with:
       app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
       governance-ref: main

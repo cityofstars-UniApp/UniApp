@@ -5,7 +5,7 @@
 pre-commit:
   jobs:
     - name: archived agent notes
-      glob: '.codex/notes/archived/**'
+      glob: 'docs/agent-notes/archived/**'
       run: node_modules/.bin/tsx scripts/verify-archived-agent-notes.ts
 
     - name: lint (staged)
@@ -28,7 +28,7 @@ pre-commit:
 pre-merge-commit:
   jobs:
     - name: archived agent notes
-      glob: '.codex/notes/archived/**'
+      glob: 'docs/agent-notes/archived/**'
       run: node_modules/.bin/tsx scripts/verify-archived-agent-notes.ts
 
 pre-push:

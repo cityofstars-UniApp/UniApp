@@ -14,7 +14,7 @@ permissions:
 jobs:
   policy:
     name: Issue policy
-    uses: cityofstars-UniApp/governance/.github/workflows/issue-policy.yml@main
+    uses: cityofstars-UniApp/.github/.github/workflows/issue-policy.yml@main
     with:
       app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
       governance-ref: main

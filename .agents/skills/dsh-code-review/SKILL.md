@@ -25,7 +25,7 @@ description: Use when reviewing a pull request in the deepseek-harness repo — 
 - [dsh-error-handling](../dsh-error-handling/SKILL.md): failure classification, error classes and codes, tool failures, handling ownership, containment, state guarantees, and actionable reports.
 - [dsh-session-projection](../dsh-session-projection/SKILL.md): projection ownership, state size, historical reads, and migrations.
 - [docs/testing.md](../../../docs/testing.md) and the [quality-gates reference](../../../docs/testing.md): required test tiers and gates.
-- [Agent Notes](../../notes/README.md): design rationale. Treat disagreement with an Agent Note as a design discussion, not an automatic veto.
+- [Agent Notes](../../../docs/agent-notes/README.md): design rationale. Treat disagreement with an Agent Note as a design discussion, not an automatic veto.
 
 ## Blocking requirements
 

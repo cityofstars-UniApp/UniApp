@@ -81,17 +81,16 @@ const callers = {
 }
 
 // The policy lives in governance; this repository keeps only its Issue/PR editorial layout.
-const templates = [
-  '.github/ISSUE_TEMPLATE/bug.md',
-  '.github/ISSUE_TEMPLATE/config.yml',
-  '.github/ISSUE_TEMPLATE/feature.md',
-  '.github/ISSUE_TEMPLATE/task.md',
+const inheritedTemplates = [
+  '.github/ISSUE_TEMPLATE',
   '.github/pull_request_template.md',
-  '.codex/skills/dsh-pr-description/SKILL.md',
 ]
 
-test('keeps the Issue and PR templates that the governance policy validates', () => {
-  for (const path of templates) assert.ok(existsSync(join(root, path)), path)
+test('inherits organization Issue and PR templates', () => {
+  for (const path of inheritedTemplates) {
+    assert.equal(existsSync(join(root, path)), false, `${path} must come from organization .github`)
+  }
+  assert.ok(existsSync(join(root, '.agents/skills/dsh-pr-description/SKILL.md')))
 })
 
 test('keeps no local copy of the governance policy', () => {
@@ -108,7 +107,7 @@ for (const [path, expected] of Object.entries(callers)) {
     const job = source.slice(source.indexOf('\njobs:'))
     assert.match(job, new RegExp(`^ {4}name: ${expected.job}$`, 'm'), path)
     const uses = job.match(
-      new RegExp(`^ {4}uses: cityofstars-UniApp/governance/\\.github/workflows/${expected.workflow}\\.yml@(\\S+)$`, 'm'),
+      new RegExp(`^ {4}uses: cityofstars-UniApp/.github/\\.github/workflows/${expected.workflow}\\.yml@(\\S+)$`, 'm'),
     )
     assert.ok(uses, `${path} calls the governance ${expected.workflow} workflow`)
     const ref = job.match(/^ {6}governance-ref: (\S+)$/m)
