@@ -90,7 +90,22 @@ test('inherits organization Issue and PR templates', () => {
   for (const path of inheritedTemplates) {
     assert.equal(existsSync(join(root, path)), false, `${path} must come from organization .github`)
   }
-  assert.ok(existsSync(join(root, '.agents/skills/dsh-pr-description/SKILL.md')))
+  const prDescriptionSkill = readFileSync(
+    join(root, '.agents/skills/dsh-pr-description/SKILL.md'),
+    'utf8',
+  )
+  assert.match(
+    prDescriptionSkill,
+    /https:\/\/raw\.githubusercontent\.com\/cityofstars-UniApp\/\.github\/main\/\.agents\/skills\/dsh-pr-description\/SKILL\.md/,
+  )
+  const issueTemplateSkill = readFileSync(
+    join(root, '.agents/skills/dsh-issue-template/SKILL.md'),
+    'utf8',
+  )
+  assert.match(
+    issueTemplateSkill,
+    /https:\/\/raw\.githubusercontent\.com\/cityofstars-UniApp\/\.github\/main\/\.agents\/skills\/dsh-issue-template\/SKILL\.md/,
+  )
 })
 
 test('keeps no local copy of the governance policy', () => {
