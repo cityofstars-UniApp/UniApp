@@ -6,10 +6,11 @@ network_proxy = true
 [permissions.uniapp-git-github.filesystem]
 ":root" = "read"
 
-[permissions.uniapp-git-github.filesystem.'C:\Projects\cityofstars-UniApp\UniApp']
+[permissions.uniapp-git-github.filesystem.":workspace_roots"]
 "." = "write"
 ".git" = "write"
 ".codex" = "read"
+".agents" = "read"
 ".aws" = "read"
 
 [permissions.uniapp-git-github.network]
