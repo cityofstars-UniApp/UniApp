@@ -106,6 +106,14 @@ test('inherits organization Issue and PR templates', () => {
     issueTemplateSkill,
     /https:\/\/raw\.githubusercontent\.com\/cityofstars-UniApp\/\.github\/main\/\.agents\/skills\/dsh-issue-template\/SKILL\.md/,
   )
+  const rebasePrSkill = readFileSync(
+    join(root, '.agents/skills/rebase-pr/SKILL.md'),
+    'utf8',
+  )
+  assert.match(
+    rebasePrSkill,
+    /https:\/\/raw\.githubusercontent\.com\/cityofstars-UniApp\/\.github\/main\/\.agents\/skills\/rebase-pr\/SKILL\.md/,
+  )
 })
 
 test('keeps no local copy of the governance policy', () => {
