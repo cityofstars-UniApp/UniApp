@@ -4,14 +4,13 @@ This file defines the document tiers, placement rules and writing rules for `doc
 
 ## Language policy
 
-Each document has one maintained language version. Original documentation under `docs/` is English; existing Chinese documents retain their language. Files under `.agents/` and `.github/` are adapted from dsh for this repository; feature-workflow.md §11 owns the migration inventory.
+Each document has one maintained language version. Original documentation under `docs/` is English; existing Chinese documents retain their language. Files under `.agents/` and `.github/` are adapted from dsh for this repository.
 
 ## The tier taxonomy: one home per fact
 
 | Tier | Job | Does NOT belong there |
 |---|---|---|
 | [Root AGENTS.md](../AGENTS.md) | Short project overview, task-specific links and durable constraints | Stories, procedures, restated facts |
-| [feature-workflow.md](../feature-workflow.md) + [feature-workflow-pipeline.md](../feature-workflow-pipeline.md) | The process home: Stage 0–9 flow, gates, wiring checklist | Product docs, decision rationale |
 | [.github/AGENTS.md](../.github/AGENTS.md) | Stage 7 merge-chain authority: `Policy` workflows, fixed check names, `MERGE_POLICY_*` modes | Anything outside GitHub mechanisms |
 | [Agent Notes](agent-notes/README.md) | Decision records: the why, what was given up, required verification; `implemented/` is present-tense shipped reality | Migration plans, spec-speak after shipping |
 | `.agents/skills/` | Skill mirrors: reusable workflow manuals | Product and runtime contracts |
@@ -21,10 +20,12 @@ Each document has one maintained language version. Original documentation under 
 | `defensive-patterns/` | Review-enforcement patterns; empty until review traffic exists | Incident narrative (→ postmortem/) |
 | `upgrade-guide/` | One migration guide per released version; activates with the first release | Unreleased changes |
 | [Architecture](architecture.md) | Module ownership, source paths and runtime flow | Decision history |
+| [MVP requirements](mvp-requirements.md) | Product scope, milestones and acceptance criteria | Source paths and runtime flow |
+| [Architecture decisions](architecture-decisions.md) | Host design and integration constraints | Build and test procedures |
 | [Development](development.md) and [environment](development/environment.md) | Build and install steps in the guide, toolchain and machine setup in the environment reference | Test coverage |
 | [Testing](testing.md) | Test selection, commands, report locations and device acceptance | Local machine configuration |
 
-Placement: bugs → [postmortem/](postmortem/README.md); rationale → [Agent Notes](agent-notes/README.md); procedure → the process manuals or a skill; standing orders → root `AGENTS.md`; vocabulary → [glossary.md](glossary.md).
+Placement: bugs → [postmortem/](postmortem/README.md); rationale → [Agent Notes](agent-notes/README.md); procedure → the relevant guide or skill; standing orders → root `AGENTS.md`; vocabulary → [glossary.md](glossary.md).
 
 ## Writing rules
 

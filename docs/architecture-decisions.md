@@ -35,7 +35,7 @@ UniApp/
 # Created only when a real need appears: :feature-*, :integration-*
 ```
 
-[Gradle settings](settings.gradle.kts) map the three project names directly to their directories. The `android/` folder adds no parent project. See the [source map](docs/architecture.md) for the current entry points. The shared contract layer is a plain Android library.
+[Gradle settings](../settings.gradle.kts) map the three project names directly to their directories. The `android/` folder adds no parent project. See the [source map](architecture.md) for the current entry points. The shared contract layer is a plain Android library.
 
 **Dependency direction**: `:composeApp → :feature-sample → :shared`, plus `:composeApp → :shared`.
 

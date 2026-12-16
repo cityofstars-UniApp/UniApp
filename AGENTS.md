@@ -8,12 +8,12 @@ Run Gradle from the repository root. App sources and tests live under `android/`
 
 | Task | Read first | Go deeper when needed |
 | --- | --- | --- |
-| Understand scope | [MVP milestones](mvp-requirements.md#8-milestones) | [Host requirements and acceptance](mvp-requirements.md#fr-1-host-shell-and-aggregated-home-screen) |
-| Change a screen or integrate a feature | [Module map and entry flow](docs/architecture.md) | [Architecture decisions](architecture-decisions.md) |
+| Understand scope | [MVP milestones](docs/mvp-requirements.md#8-milestones) | [Host requirements and acceptance](docs/mvp-requirements.md#fr-1-host-shell-and-aggregated-home-screen) |
+| Change a screen or integrate a feature | [Module map and entry flow](docs/architecture.md) | [Architecture decisions](docs/architecture-decisions.md) |
 | Set up or build | [Build guide](docs/development.md) | [JDK, SDK and emulator](docs/development/environment.md) |
 | Verify a change | [Test guide](docs/testing.md) | Run the checks for the affected behavior and report any device gaps. |
 | Edit documentation or record a decision | [Documentation rules](docs/AGENTS.md) | [Agent Notes](docs/agent-notes/README.md) |
-| Prepare a PR or change automation | [Feature workflow](feature-workflow.md) | [GitHub rules](.github/AGENTS.md) |
+| Prepare a PR or change automation | [GitHub rules](.github/AGENTS.md) | |
 
 ## Preserve module boundaries
 

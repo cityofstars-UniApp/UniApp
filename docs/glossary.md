@@ -1,14 +1,13 @@
 # Glossary
 
-The English vocabulary of this repository's process. The manuals ([feature-workflow.md](../feature-workflow.md), [feature-workflow-pipeline.md](../feature-workflow-pipeline.md)) own the flow; this file names its terms in English so other documents use one word per concept. Mirrored mechanism files under `.github/` and `.agents/` are the authority for what each gate checks.
+The English vocabulary of this repository's process. See the [GitHub rules](../.github/AGENTS.md) for merge checks.
 
 ## The flow
 
-- **Stage 0–9** — the feature flow's ten stations: 0 wiring, 1 issue intake, 2 board triage, 3 branch + decision note, 4 implementation + tests, 5 local gates, 6 pull request, 7 the gate wall, 8 merge + note transition, 9 lifetime maintenance ([pipeline map](../feature-workflow-pipeline.md)).
 - **Dual track** — an Issue (work-ticket layer, GitHub-visible, on the Project board) and an Agent Note (decision layer, `docs/agent-notes/`) coexist on the same PR.
-- **Mirror** — a verbatim copy of a dsh original kept for reference; the manuals link each mirror to its original under `../Harness/reference-repos/deepseek-harness/`. Design reference, not the running mechanism (feature-workflow.md §12 records the gaps).
+- **Mirror** — a verbatim copy of a dsh original kept for reference.
 
-## The gate wall (Stage 7)
+## Merge checks
 
 - **Gate / check** — one automated merge condition published under a fixed check name; branch protection matches by name, so workflow and job names never change.
 - **`Issue policy`** — a PR must link a valid Issue (`Fixes`/`Refs #N`) and satisfy the label discipline.

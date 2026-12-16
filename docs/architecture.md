@@ -17,4 +17,4 @@ UniApp ships a single APK. All application modules, resources and tests live in 
 
 ## Connect a feature
 
-Create its module under `android/`, declare its logical name and directory in the root settings, add the dependency to the [host build](../android/composeApp/build.gradle.kts) and register the pair in the assembly list. Keep the generic home screen, navigation and shared services independent of the feature. See the [test guide](testing.md) for verification and the [architecture decisions](../architecture-decisions.md) for ownership rules.
+Create its module under `android/`, declare its logical name and directory in the root settings, add the dependency to the [host build](../android/composeApp/build.gradle.kts) and register the pair in the assembly list. Keep the generic home screen, navigation and shared services independent of the feature. See the [test guide](testing.md) for verification and the [architecture decisions](architecture-decisions.md) for ownership rules.
