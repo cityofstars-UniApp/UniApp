@@ -1,6 +1,6 @@
 # AGENTS.md — The documentation standard
 
-This file defines the document tiers, placement rules, and writing rules for `docs/`. It follows the [dsh documentation standard](../../Harness/reference-repos/deepseek-harness/docs/AGENTS.md) with one deliberate divergence recorded below: this repository is single-language.
+This file defines the document tiers, placement rules and writing rules for `docs/`. Start at the [repository guide](../AGENTS.md) for task-specific reading.
 
 ## Language policy
 
@@ -10,7 +10,7 @@ Each document has one maintained language version. Original documentation under 
 
 | Tier | Job | Does NOT belong there |
 |---|---|---|
-| Root `AGENTS.md` | Standing orders, one to three lines each, linking their home. Currently a placeholder; filled when the project foundation lands. | Stories, procedures, restated facts |
+| [Root AGENTS.md](../AGENTS.md) | Short project overview, task-specific links and durable constraints | Stories, procedures, restated facts |
 | [feature-workflow.md](../feature-workflow.md) + [feature-workflow-pipeline.md](../feature-workflow-pipeline.md) | The process home: Stage 0–9 flow, gates, wiring checklist | Product docs, decision rationale |
 | [.github/AGENTS.md](../.github/AGENTS.md) | Stage 7 merge-chain authority: `Policy` workflows, fixed check names, `MERGE_POLICY_*` modes | Anything outside GitHub mechanisms |
 | [Agent Notes](agent-notes/README.md) | Decision records: the why, what was given up, required verification; `implemented/` is present-tense shipped reality | Migration plans, spec-speak after shipping |
@@ -20,7 +20,9 @@ Each document has one maintained language version. Original documentation under 
 | `cookbook/` | Verified how-to procedures, one recipe per file; empty until real procedures exist | Design rationale (→ Agent Notes) |
 | `defensive-patterns/` | Review-enforcement patterns; empty until review traffic exists | Incident narrative (→ postmortem/) |
 | `upgrade-guide/` | One migration guide per released version; activates with the first release | Unreleased changes |
-| `architecture.md`, `testing.md`, `development.md` | Ordered map, test strategy, and contributor setup of the app source; empty placeholders until the source tree exists (the daily flow lives in feature-workflow.md) | — |
+| [Architecture](architecture.md) | Module ownership, source paths and runtime flow | Decision history |
+| [Development](development.md) and [environment](development/environment.md) | Build and install steps in the guide, toolchain and machine setup in the environment reference | Test coverage |
+| [Testing](testing.md) | Test selection, commands, report locations and device acceptance | Local machine configuration |
 
 Placement: bugs → [postmortem/](postmortem/README.md); rationale → [Agent Notes](agent-notes/README.md); procedure → the process manuals or a skill; standing orders → root `AGENTS.md`; vocabulary → [glossary.md](glossary.md).
 

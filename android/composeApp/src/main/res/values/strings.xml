@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">UniApp</string>
+    <string name="my_apps">My apps</string>
+    <string name="available">Available</string>
+    <string name="empty_title">No apps available</string>
+    <string name="empty_hint">Register a sub-app to see it here.</string>
+</resources>

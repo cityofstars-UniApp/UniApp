@@ -26,14 +26,16 @@
 
 ```
 UniApp/
-├── :composeApp       # application: MainActivity, home screen, host settings, navigation, startup assembly
-├── :shared           # Android library: registry/events/credentials/settings/di
-└── :feature-sample   # Android library: sample pages, page logic, own-config persistence
+├── settings.gradle.kts
+└── android/
+    ├── composeApp/       # :composeApp — application, navigation and assembly
+    ├── shared/           # :shared — registry and shared contracts
+    └── feature-sample/   # :feature-sample — sample pages and page logic
 
 # Created only when a real need appears: :feature-*, :integration-*
 ```
 
-Note: `:shared` is demoted from KMP three-layer source sets to a plain module — **cross-platform is merely its side duty; contract isolation plus the service container are its primary duty**, which a pure-Android project needs regardless (the landing point of the dependency iron rules).
+[Gradle settings](settings.gradle.kts) map the three project names directly to their directories. The `android/` folder adds no parent project. See the [source map](docs/architecture.md) for the current entry points. The shared contract layer is a plain Android library.
 
 **Dependency direction**: `:composeApp → :feature-sample → :shared`, plus `:composeApp → :shared`.
 
