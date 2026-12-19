@@ -8,7 +8,7 @@ Run these commands in PowerShell from the repository root.
 .\gradlew.bat projects :composeApp:assembleDebug
 ```
 
-Check that Gradle lists `:composeApp`, `:feature-sample`, `:feature-capture` and `:shared`. The host build includes both features in `android/composeApp/build/outputs/apk/debug/composeApp-debug.apk`.
+Check that Gradle lists the projects in the [module map](architecture.md). The host build includes Sample, Capture and the GitHub companion services in `android/composeApp/build/outputs/apk/debug/composeApp-debug.apk`.
 
 With the intended test device connected, install the APK and open **UniApp**.
 

@@ -38,6 +38,9 @@ dependencies {
     implementation(project(":shared"))
     implementation(project(":feature-sample"))
     implementation(project(":feature-capture"))
+    implementation(project(":core-credentials"))
+    implementation(project(":integration-github"))
+    implementation(libs.okhttp)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.navigation.compose)
@@ -52,5 +55,6 @@ dependencies {
         add(configuration, libs.espresso.core)
     }
     testImplementation(libs.robolectric)
+    testImplementation(libs.coroutines.test)
     androidTestImplementation(libs.androidx.runner)
 }

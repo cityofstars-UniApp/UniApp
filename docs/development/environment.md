@@ -31,7 +31,7 @@ adb version
 
 Check the Gradle launcher and daemon JVMs before building. If either uses the IDE's bundled JDK 25, select JDK 17 under Android Studio's Gradle settings and check the shell's `JAVA_HOME`. An untracked root `local.properties` can supply `sdk.dir` to Gradle. The device commands below use `ANDROID_HOME` directly.
 
-The first build needs access to the Gradle distribution and dependency repositories. The first Robolectric run can also fetch an Android runtime. Use `--offline` for Gradle after the required artifacts are cached. Running the installed app requires no network.
+The first build needs access to the Gradle distribution and dependency repositories. The first Robolectric run can also fetch an Android runtime. Use `--offline` for Gradle after the required artifacts are cached. The host and local Capture flows run offline. GitHub token validation requires network access.
 
 ## Prepare a test device
 

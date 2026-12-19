@@ -22,7 +22,10 @@ dependencyResolutionManagement {
 
 rootProject.name = "UniApp"
 include(":composeApp", ":shared", ":feature-sample", ":feature-capture")
+include(":core-credentials", ":integration-github")
 project(":composeApp").projectDir = file("android/composeApp")
 project(":shared").projectDir = file("android/shared")
 project(":feature-sample").projectDir = file("android/feature-sample")
 project(":feature-capture").projectDir = file("android/feature-capture")
+project(":core-credentials").projectDir = file("android/core-credentials")
+project(":integration-github").projectDir = file("android/integration-github")

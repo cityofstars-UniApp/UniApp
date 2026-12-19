@@ -2,6 +2,7 @@ package com.cityofstars.uniapp
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -25,7 +26,9 @@ class RetentionSettingsTest {
         compose.onNodeWithText("Floating mode").assertIsDisplayed()
         compose.onNodeWithText("Settings").performClick()
         awaitText("7")
-        val field = compose.onNode(hasSetTextAction())
+        compose.onNodeWithText("GitHub personal access token").assertExists()
+        val retentionLabel = compose.activity.getString(R.string.retention_days)
+        val field = compose.onNode(hasSetTextAction() and hasText(retentionLabel))
         field.performTextReplacement("30")
         compose.onNodeWithText("Save").performClick()
         awaitText("Retention days saved.")

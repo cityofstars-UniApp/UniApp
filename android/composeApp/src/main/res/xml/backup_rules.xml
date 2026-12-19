@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
+    <exclude domain="sharedpref" path="github_credentials.xml" />
     <exclude domain="file" path="screenshots/" />
     <exclude domain="database" path="capture-records.db" />
     <exclude domain="database" path="capture-records.db-wal" />
