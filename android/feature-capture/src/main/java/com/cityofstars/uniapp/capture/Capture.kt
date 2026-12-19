@@ -6,6 +6,7 @@ import android.content.Intent
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityManager
+import android.widget.Toast
 import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
@@ -21,6 +22,8 @@ import com.cityofstars.uniapp.capture.records.RecordDetailScreen
 import com.cityofstars.uniapp.capture.records.TrashScreen
 import com.cityofstars.uniapp.shared.SubAppEntry
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -38,10 +41,19 @@ class Capture(context: Context, private val retentionDays: Flow<Int>) {
     private val database = Room.databaseBuilder(appContext, RecordDatabase::class.java, "capture-records.db").build()
     private val screenshots = FileScreenshotStore(appContext.filesDir, appContext.resources.displayMetrics.density)
     private val records = RecordRepository(database, screenshots)
+    private val captureScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val images = TemporaryCaptureImages(appContext.cacheDir, captureScope)
+    private val runtime: CaptureRuntime by lazy {
+        CaptureRuntime(
+            captureScope, images, CaptureOverlayWindow(appContext) { runtime },
+            RegionOcr()::recognize, { records.create(it) }, ::showCaptureNotice,
+        )
+    }
     val pendingCount: Flow<Int?> = records.pendingCount
         .catch { Log.w("Capture", "Cannot read pending count", it) }
 
     fun startMaintenance(scope: CoroutineScope) {
+        images.cleanAtStartup()
         scope.launch {
             try {
                 records.purgeExpired(retentionDays.first())
@@ -57,7 +69,20 @@ class Capture(context: Context, private val retentionDays: Flow<Int>) {
     }
 
     fun bindServices() {
+        CaptureProcess.runtime = runtime
         CaptureProcess.floatingMode = floatingMode
+    }
+
+    private fun showCaptureNotice(notice: CaptureNotice) {
+        val message = when (notice) {
+            CaptureNotice.CAPTURE_FAILED -> R.string.capture_screen_failed
+            CaptureNotice.NEED_OCR -> R.string.capture_overlay_need_ocr
+            CaptureNotice.DRAW_REGION -> R.string.capture_overlay_draw_region
+            CaptureNotice.EMPTY_REGION -> R.string.capture_overlay_empty_region
+            CaptureNotice.SAVE_FAILED -> R.string.capture_overlay_save_failed
+            CaptureNotice.SAVED -> R.string.capture_overlay_saved
+        }
+        Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
     }
 
     fun install(
@@ -89,6 +114,7 @@ class Capture(context: Context, private val retentionDays: Flow<Int>) {
 
 internal object CaptureProcess {
     var floatingMode: FloatingMode? = null
+    var runtime: CaptureRuntime? = null
 }
 
 private fun readCapturePermissions(context: Context): CapturePermissions {

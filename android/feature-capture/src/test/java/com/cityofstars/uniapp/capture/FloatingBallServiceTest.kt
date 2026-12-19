@@ -86,7 +86,7 @@ class FloatingBallServiceTest {
         assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
 
         repeat(2) { ball.performClick() }
-        assertEquals("Capture is not available yet", ShadowToast.getTextOfLatestToast())
+        assertEquals("Could not capture the screen. Try again.", ShadowToast.getTextOfLatestToast())
         assertEquals(2, ShadowToast.shownToastCount())
 
         sendScreenEvent(Intent.ACTION_SCREEN_OFF)
