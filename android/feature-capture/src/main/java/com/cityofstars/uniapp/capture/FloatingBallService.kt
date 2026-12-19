@@ -16,19 +16,27 @@ import android.os.PowerManager
 import android.util.Log
 import android.view.WindowManager
 import android.widget.Toast
+import kotlinx.coroutines.delay
 
 class FloatingBallService : Service() {
     private var mode: FloatingMode? = null
     private var ball: FloatingBallWindow? = null
     private var receiverRegistered = false
     private var foreground = false
-    private var ballState = BallState.READY
+    private var runtime: CaptureRuntime? = null
+    private var token: Any? = null
+    private var screenOn = false
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> ball?.show(false)
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOn = false
+                    token?.let { runtime?.suspendBall(it) }
+                    ball?.show(false)
+                }
                 Intent.ACTION_SCREEN_ON -> {
+                    screenOn = true
                     if (mode?.refresh()?.firstMissing == null) ball?.show(true) else stopSafely()
                 }
             }
@@ -48,9 +56,23 @@ class FloatingBallService : Service() {
                 return stopSafely()
             }
             if (ball == null) {
-                ball = FloatingBallWindow(this, ::onBallClick).also {
-                    it.attach(getSystemService(PowerManager::class.java).isInteractive)
-                }
+                screenOn = getSystemService(PowerManager::class.java).isInteractive
+                val window = FloatingBallWindow(this, ::onBallClick)
+                window.attach(screenOn)
+                ball = window
+                val capture = CaptureProcess.runtime
+                runtime = capture
+                token = capture?.connectBall(object : CaptureBall {
+                    override suspend fun hideForCapture() {
+                        window.show(false)
+                        // Let WindowManager commit the visibility changes before requesting the screenshot.
+                        delay(50)
+                    }
+
+                    override fun restore(aboveOverlay: Boolean) {
+                        if (aboveOverlay && screenOn) window.raise() else window.show(screenOn)
+                    }
+                })
                 registerScreenReceiver()
                 floatingMode.serviceStarted()
             }
@@ -74,7 +96,9 @@ class FloatingBallService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        token?.let { runtime?.suspendBall(it) }
         ball?.constrainToDisplay()
+        if (screenOn) ball?.show(true)
     }
 
     private fun onBallClick() {
@@ -82,12 +106,12 @@ class FloatingBallService : Service() {
             stopSafely()
             return
         }
-        val transition = ballState.transition(BallEvent.CLICK)
-        ballState = transition.state
-        if (transition.action == BallAction.START_CAPTURE) {
-            Toast.makeText(this, R.string.capture_unavailable, Toast.LENGTH_SHORT).show()
-            ballState = ballState.transition(BallEvent.CAPTURE_FAILED).state
+        val connected = token
+        if (connected != null) {
+            if (screenOn) runtime?.ballClick(connected)
+            return
         }
+        Toast.makeText(this, R.string.capture_screen_failed, Toast.LENGTH_SHORT).show()
     }
 
     private fun promote() {
@@ -126,17 +150,20 @@ class FloatingBallService : Service() {
     }
 
     private fun release() {
+        token?.let { runtime?.disconnectBall(it) }
+        token = null
+        runtime = null
         if (receiverRegistered) {
             unregisterReceiver(screenReceiver)
             receiverRegistered = false
         }
         ball?.detach()
         ball = null
+        screenOn = false
         if (foreground) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             foreground = false
         }
-        ballState = BallState.READY
         mode?.serviceStopped()
         mode = null
     }

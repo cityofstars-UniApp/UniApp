@@ -72,6 +72,11 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
         view.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
+    fun raise() {
+        detach()
+        attach(visible = true)
+    }
+
     fun constrainToDisplay() {
         if (!attached) return
         val (maxX, maxY) = dragBounds()
