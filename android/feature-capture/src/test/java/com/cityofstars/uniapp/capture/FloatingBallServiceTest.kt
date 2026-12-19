@@ -6,6 +6,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Looper
 import android.os.PowerManager
@@ -13,6 +14,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import com.cityofstars.uniapp.capture.records.CropBounds
+import com.cityofstars.uniapp.capture.records.FrameImage
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +46,7 @@ class FloatingBallServiceTest {
     private lateinit var controller: ServiceController<FloatingBallService>
     private var serviceDestroyed = false
     private var originalMode: FloatingMode? = null
+    private var originalRuntime: CaptureRuntime? = null
     private var permissions = CapturePermissions(accessibility = true, overlay = true)
     private var stopCalls = 0
     private val mode = FloatingMode({ permissions }, {}, { stopCalls++ })
@@ -50,7 +58,9 @@ class FloatingBallServiceTest {
     @Before
     fun setUp() {
         originalMode = CaptureProcess.floatingMode
+        originalRuntime = CaptureProcess.runtime
         CaptureProcess.floatingMode = mode
+        CaptureProcess.runtime = null
         shadowOf(app.getSystemService(PowerManager::class.java)).turnScreenOn(true)
         controller = Robolectric.buildService(FloatingBallService::class.java).create()
     }
@@ -61,7 +71,83 @@ class FloatingBallServiceTest {
             if (!serviceDestroyed) controller.destroy()
         } finally {
             CaptureProcess.floatingMode = originalMode
+            CaptureProcess.runtime = originalRuntime
         }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun connectedRuntimeHidesBallRaisesItAboveOverlayAndSuspendsOnScreenOffAndRotation() = runTest {
+        val manager = app.getSystemService(WindowManager::class.java)
+        val marker = View(app)
+        var session: CaptureSession? = null
+        var screenshots = 0
+        val removed = mutableListOf<FrameImage>()
+        val overlay = object : CaptureOverlay {
+            override fun render(value: CaptureSession) {
+                session = value
+                manager.addView(marker, WindowManager.LayoutParams().apply {
+                    type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                })
+            }
+
+            override fun hide() = Unit
+
+            override fun close() {
+                if (session != null) manager.removeViewImmediate(marker)
+                session = null
+            }
+        }
+        val images = object : CaptureImages {
+            override suspend fun save(bitmap: Bitmap) =
+                FrameImage("frame-$screenshots", bitmap.width, bitmap.height).also { bitmap.recycle() }
+
+            override fun remove(image: FrameImage) {
+                removed.add(image)
+            }
+        }
+        lateinit var ball: View
+        val runtime = CaptureRuntime(this, images, overlay, { _, _ -> emptyList() }, {}, {})
+        runtime.connectSource(object : CaptureSource {
+            override suspend fun screenshot(): Bitmap {
+                assertEquals(View.GONE, ball.visibility)
+                screenshots++
+                return Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+            }
+
+            override suspend fun nativeText() =
+                NativeText("source.app", listOf(NativeNode("TextView", "Native text", CropBounds(10, 10, 70, 30))))
+        })
+        CaptureProcess.runtime = runtime
+        assertEquals(Service.START_STICKY, service.onStartCommand(null, 0, 1))
+        ball = windows.single()
+        assertTrue(ball.performClick())
+        runCurrent()
+        assertEquals(View.GONE, ball.visibility)
+        assertEquals(0, screenshots)
+        advanceUntilIdle()
+        assertEquals(1, screenshots)
+        assertEquals(View.VISIBLE, ball.visibility)
+        assertEquals(listOf(marker, ball), windows)
+        assertEquals("frame-1", session?.frame?.image?.path)
+
+        sendScreenEvent(Intent.ACTION_SCREEN_OFF)
+        assertEquals(View.GONE, ball.visibility)
+        assertEquals(listOf(ball), windows)
+        assertEquals(listOf("frame-1"), removed.map { it.path })
+        ball.performClick()
+        advanceUntilIdle()
+        assertEquals(1, screenshots)
+
+        sendScreenEvent(Intent.ACTION_SCREEN_ON)
+        assertEquals(View.VISIBLE, ball.visibility)
+        ball.performClick()
+        advanceUntilIdle()
+        assertEquals(listOf(marker, ball), windows)
+        service.onConfigurationChanged(Configuration(app.resources.configuration))
+        assertEquals(listOf(ball), windows)
+        assertEquals(View.VISIBLE, ball.visibility)
+        assertEquals(listOf("frame-1", "frame-2"), removed.map { it.path })
     }
 
     @Test

@@ -10,7 +10,9 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -24,7 +26,13 @@ internal interface CaptureImages {
     fun remove(image: FrameImage)
 }
 
-internal class TemporaryCaptureImages(cacheDir: File, private val scope: CoroutineScope) : CaptureImages {
+internal class TemporaryCaptureImages(
+    cacheDir: File,
+    private val scope: CoroutineScope,
+    private val encode: (Bitmap, OutputStream) -> Boolean = { bitmap, output ->
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+    },
+) : CaptureImages {
     private val directory = File(cacheDir, "capture-frames")
     private val lock = Any()
     private var swept = false
@@ -42,7 +50,7 @@ internal class TemporaryCaptureImages(cacheDir: File, private val scope: Corouti
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override suspend fun save(bitmap: Bitmap): FrameImage = suspendCancellableCoroutine { continuation ->
-        scope.launch(Dispatchers.IO) {
+        scope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
             var file: File? = null
             try {
                 sweepOnce()
@@ -60,7 +68,7 @@ internal class TemporaryCaptureImages(cacheDir: File, private val scope: Corouti
                 try {
                     if (!continuation.isActive) return@launch
                     target.outputStream().buffered().use { output ->
-                        if (!software.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                        if (!encode(software, output)) {
                             throw IOException("Could not encode the Capture frame")
                         }
                     }
@@ -83,7 +91,7 @@ internal class TemporaryCaptureImages(cacheDir: File, private val scope: Corouti
     }
 }
 
-internal class RegionOcr {
+internal class RegionOcr(private val recognizeCrop: (Bitmap) -> List<TextBlock> = ::recognizeLatinCrop) {
     suspend fun recognize(image: FrameImage, region: CropBounds): List<TextBlock> = withContext(Dispatchers.IO) {
         if (!region.validOcrRegion(image.width, image.height)) return@withContext emptyList()
         val bitmap = BitmapFactory.decodeFile(image.path) ?: return@withContext emptyList()
@@ -93,7 +101,7 @@ internal class RegionOcr {
                 bitmap, region.left, region.top, region.right - region.left, region.bottom - region.top,
             )
             try {
-                recognizeCrop(crop, region)
+                recognizeCrop(crop).map { it.offset(region.left, region.top) }
             } finally {
                 if (crop !== bitmap) crop.recycle()
             }
@@ -101,23 +109,22 @@ internal class RegionOcr {
             bitmap.recycle()
         }
     }
+}
 
-    private fun recognizeCrop(crop: Bitmap, region: CropBounds): List<TextBlock> {
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        return try {
-            val recognized = Tasks.await(recognizer.process(InputImage.fromBitmap(crop, 0)))
-            recognized.textBlocks.flatMap { block ->
-                block.lines.flatMap { line ->
-                    line.elements.mapNotNull { element ->
-                        element.boundingBox?.let { box ->
-                            TextBlock(element.text, CropBounds(box.left, box.top, box.right, box.bottom))
-                                .offset(region.left, region.top)
-                        }
+private fun recognizeLatinCrop(crop: Bitmap): List<TextBlock> {
+    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    return try {
+        val recognized = Tasks.await(recognizer.process(InputImage.fromBitmap(crop, 0)))
+        recognized.textBlocks.flatMap { block ->
+            block.lines.flatMap { line ->
+                line.elements.mapNotNull { element ->
+                    element.boundingBox?.let { box ->
+                        TextBlock(element.text, CropBounds(box.left, box.top, box.right, box.bottom))
                     }
                 }
             }
-        } finally {
-            recognizer.close()
         }
+    } finally {
+        recognizer.close()
     }
 }
