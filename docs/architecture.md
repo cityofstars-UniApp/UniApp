@@ -9,7 +9,7 @@ UniApp ships a single APK. All application modules, resources and tests live in 
 | [`:core-credentials`](../android/core-credentials/) | Keystore-backed GitHub token storage and masking, restricted credential reader | `:shared` |
 | [`:integration-github`](../android/integration-github/) | Saved-token validation and minimal Gist creation | `:shared`, `:core-credentials` |
 | [`:feature-sample`](../android/feature-sample/) | Public entry and installer, private screen | `:shared` |
-| [`:feature-capture`](../android/feature-capture/) | Capture controls, Android services, record screens, Capture Room database and private screenshots | `:shared` |
+| [`:feature-capture`](../android/feature-capture/) | Capture controls, Android services, record screens, Capture Room database, private screenshots and sentence batch pushes | `:shared` |
 
 ## Trace a home card
 
@@ -22,7 +22,9 @@ UniApp ships a single APK. All application modules, resources and tests live in 
 
 ## GitHub companion services
 
-The existing host Settings route owns GitHub token entry. [Assembly.kt](../android/composeApp/src/main/java/com/cityofstars/uniapp/Assembly.kt) supplies the screen with the configuration contract and the save-and-validate flow. It injects the credential reader into the GitHub adapter, then holds the create-only Gist contract in the host assembly. The adapter validates with one read-only request after the token is stored. Capture's local controls and records use no GitHub services. The APK excludes encrypted credential preferences, screenshots, and the Capture database files from backup and device transfer.
+The host Settings route owns GitHub token entry. [Assembly.kt](../android/composeApp/src/main/java/com/cityofstars/uniapp/Assembly.kt) supplies the screen with the configuration contract and the save-and-validate flow. It supplies the GitHub adapter with the credential reader and passes the adapter's create-only Gist contract and a network availability check to Capture. The adapter validates with one read-only request after the token is stored. The APK excludes encrypted credential preferences, screenshots, and the Capture database files from backup and device transfer.
+
+Capture's pending list invokes [PushService](../android/feature-capture/src/main/java/com/cityofstars/uniapp/capture/push/PushService.kt) when the user taps **Push**. Capture takes one snapshot of marked pending records and sends sentence and source metadata in one JSON file in a secret Gist. After the adapter confirms HTTP 201, Capture deletes each snapshot record and its local screenshot through the record store.
 
 ## Connect a feature
 

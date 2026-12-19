@@ -24,16 +24,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cityofstars.uniapp.capture.R
+import com.cityofstars.uniapp.capture.push.PushError
+import com.cityofstars.uniapp.capture.push.PushService
 
 @Composable
 internal fun RecordsScreen(
     records: RecordRepository,
     screenshots: ScreenshotStore,
+    push: PushService,
     onBack: () -> Unit,
     onTrash: () -> Unit,
     onDetail: (String) -> Unit,
@@ -41,12 +46,18 @@ internal fun RecordsScreen(
     val result by observeRecords(records.pending)
     val pending = result?.getOrNull().orEmpty()
     val actions = rememberRecordActions()
+    val pushing by push.pushing.collectAsStateWithLifecycle()
+    val canEditMarks = !actions.busy && !pushing
+    val markedCount = pending.count { it.markedForPush }
+    val resources = LocalContext.current.resources
     var imagePath by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
             RecordsTopBar(stringResource(R.string.capture_records), onBack) {
-                TextButton(onClick = onTrash) { Text(stringResource(R.string.capture_trash_title)) }
+                TextButton(onClick = onTrash, enabled = !pushing) {
+                    Text(stringResource(R.string.capture_trash_title))
+                }
             }
         },
         snackbarHost = { SnackbarHost(actions.snackbar) },
@@ -55,15 +66,37 @@ internal fun RecordsScreen(
                 val allMarked = pending.all { it.markedForPush }
                 BottomAppBar {
                     Text(
-                        stringResource(R.string.capture_marked_count, pending.count { it.markedForPush }),
+                        stringResource(R.string.capture_marked_count, markedCount),
                         modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
                     )
                     TextButton(
-                        enabled = !actions.busy,
+                        enabled = canEditMarks,
                         onClick = { actions.run { records.setAllMarked(!allMarked) } },
                     ) {
                         Text(stringResource(if (allMarked) R.string.capture_clear_marks else R.string.capture_select_all))
                     }
+                    TextButton(
+                        enabled = canEditMarks && markedCount > 0,
+                        onClick = {
+                            actions.run {
+                                val results = push.pushAll()
+                                if (results.isNotEmpty()) {
+                                    val error = results.firstOrNull { !it.success }?.errorCode
+                                    val message = when (error) {
+                                        PushError.E1004 -> resources.getString(R.string.capture_push_cleanup_error)
+                                        PushError.E2001 -> resources.getString(R.string.capture_push_network_error)
+                                        PushError.E2002 -> resources.getString(R.string.capture_push_rate_limit)
+                                        PushError.E2003 -> resources.getString(R.string.capture_push_credentials_error)
+                                        PushError.E2004 -> resources.getString(R.string.capture_push_error)
+                                        null -> resources.getQuantityString(
+                                            R.plurals.capture_push_success, results.size, results.size,
+                                        )
+                                    }
+                                    actions.showFeedback(message)
+                                }
+                            }
+                        },
+                    ) { Text(stringResource(R.string.capture_push)) }
                 }
             }
         },
@@ -77,7 +110,8 @@ internal fun RecordsScreen(
                 items(pending, key = { it.id }) { record ->
                     RecordRow(
                         record = record,
-                        markingEnabled = !actions.busy,
+                        markingEnabled = canEditMarks,
+                        viewingEnabled = !pushing,
                         onDetail = { onDetail(record.id) },
                         onMark = { marked -> actions.run { records.markForPush(record.id, marked) } },
                         onImage = { imagePath = record.screenshotPath },
@@ -96,6 +130,7 @@ internal fun RecordsScreen(
 private fun RecordRow(
     record: Record,
     markingEnabled: Boolean,
+    viewingEnabled: Boolean,
     onDetail: () -> Unit,
     onMark: (Boolean) -> Unit,
     onImage: () -> Unit,
@@ -112,7 +147,7 @@ private fun RecordRow(
             modifier = Modifier.semantics { contentDescription = markLabel },
         )
         Column(
-            Modifier.weight(1f).clickable(onClick = onDetail).padding(8.dp),
+            Modifier.weight(1f).clickable(enabled = viewingEnabled, onClick = onDetail).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(record.sentence, style = MaterialTheme.typography.bodyLarge)
@@ -124,7 +159,7 @@ private fun RecordRow(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        TextButton(onClick = onImage) { Text(stringResource(R.string.capture_view_image)) }
+        TextButton(onClick = onImage, enabled = viewingEnabled) { Text(stringResource(R.string.capture_view_image)) }
     }
 }
 

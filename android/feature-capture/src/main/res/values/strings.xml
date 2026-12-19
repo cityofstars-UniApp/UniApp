@@ -33,6 +33,16 @@
     <string name="capture_marked_count">Marked: %1$d</string>
     <string name="capture_select_all">Select all</string>
     <string name="capture_clear_marks">Clear all</string>
+    <string name="capture_push">Push</string>
+    <string name="capture_push_cleanup_error">Gist created, but some local records could not be removed. Retrying can send them again.</string>
+    <string name="capture_push_network_error">Could not reach GitHub. Check your connection and try again.</string>
+    <string name="capture_push_rate_limit">GitHub rate limit reached. Wait a while and try again.</string>
+    <string name="capture_push_credentials_error">Add or update a GitHub token with Gist permission in Settings, then try again.</string>
+    <string name="capture_push_error">Could not create a Gist. Try again.</string>
+    <plurals name="capture_push_success">
+        <item quantity="one">Pushed %1$d sentence.</item>
+        <item quantity="other">Pushed %1$d sentences.</item>
+    </plurals>
     <string name="capture_record_summary">%1$s · %2$s</string>
     <string name="capture_record_mark">Mark %1$s for push</string>
     <string name="capture_view_image">View image</string>
