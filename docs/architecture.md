@@ -4,13 +4,14 @@ UniApp ships a single APK. All application modules, resources and tests live in 
 
 | Module | Owns | Project dependencies |
 | --- | --- | --- |
-| [`:composeApp`](../android/composeApp/) | Activity, theme, home cards, empty state, assembly and navigation | `:shared`, `:feature-sample` |
+| [`:composeApp`](../android/composeApp/) | Application composition root, Activity, theme, home cards, empty state, assembly and navigation | `:shared`, `:feature-sample`, `:feature-capture` |
 | [`:shared`](../android/shared/) | Entry metadata and registration checks | None |
 | [`:feature-sample`](../android/feature-sample/) | Public entry and installer, private screen | `:shared` |
+| [`:feature-capture`](../android/feature-capture/) | Capture control page, permission checks, floating ball and Android services | `:shared` |
 
 ## Trace a home card
 
-1. [Assembly.kt](../android/composeApp/src/main/java/com/cityofstars/uniapp/Assembly.kt) pairs each public entry with its route installer. This is the host's only feature-specific source file.
+1. [UniAppApplication.kt](../android/composeApp/src/main/java/com/cityofstars/uniapp/UniAppApplication.kt) initializes [Assembly.kt](../android/composeApp/src/main/java/com/cityofstars/uniapp/Assembly.kt), which binds Capture's service dependencies and pairs each public entry with its route installer. The assembly registers Sample followed by Capture.
 2. [MainActivity.kt](../android/composeApp/src/main/java/com/cityofstars/uniapp/MainActivity.kt) builds the [registry](../android/shared/src/main/java/com/cityofstars/uniapp/shared/SubAppRegistry.kt) before creating the navigation graph. The registry rejects blank fields, duplicate IDs, duplicate routes and the reserved home route. It has no Compose dependency.
 3. [HomeScreen.kt](../android/composeApp/src/main/java/com/cityofstars/uniapp/HomeScreen.kt) renders the registered entries or guidance for an empty list. Tapping a card navigates to the same route the host passed to the installer.
 4. [Sample.kt](../android/feature-sample/src/main/java/com/cityofstars/uniapp/sample/Sample.kt) installs the destination and owns its UI. The Back button calls the host's return callback.
