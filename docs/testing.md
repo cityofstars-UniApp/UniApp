@@ -25,15 +25,26 @@ The GitHub adapter suite uses a loopback MockWebServer and fake credentials to c
 
 ## Device tests
 
-[Prepare a test device](development/environment.md#prepare-a-test-device). With one emulator or phone online, run the connected suite. Its report is at `android/composeApp/build/reports/androidTests/connected/debug/index.html`.
+[Prepare a test device](development/environment.md#prepare-a-test-device). From the repository root, run the same device lane used by the standalone [Android device tests workflow](../.github/workflows/android-device-tests.yml).
 
 ```powershell
-.\gradlew.bat :composeApp:connectedDebugAndroidTest
+./scripts/test-android-device.ps1
 ```
 
-AndroidJUnitRunner runs the same navigation cases on Android. They verify Sample followed by Capture in the production assembly, Sample return via the page button or system Back, the Capture control route, and guidance with no actions for an empty assembly.
+In GitHub Actions, choose **Android device tests** and **Run workflow** once the workflow is present on the default branch. The manual run uses an Ubuntu 24.04 x64 runner and runs independently of **CI All** and merge checks.
 
-The [encrypted credential factory test](../android/core-credentials/src/androidTest/java/com/cityofstars/uniapp/credentials/EncryptedCredentialStoreTest.kt) uses the library instrumentation APK and a fake token to check the Android Keystore key, encrypted preferences file and round trip. With only the intended emulator online or its serial selected via `ANDROID_SERIAL`, run `.\gradlew.bat :core-credentials:connectedDebugAndroidTest` from the repository root. The test covers the backing filename used by the backup exclusions. Device-transfer behavior is a separate check.
+The lane runs `:composeApp:connectedDebugAndroidTest` and `:core-credentials:connectedDebugAndroidTest` on the same emulator. AndroidJUnitRunner repeats the shared Robolectric navigation cases on Android. The [Capture device cases](../android/composeApp/src/androidTest/java/com/cityofstars/uniapp/CaptureDeviceTest.kt) exercise Android accessibility and overlay permissions, the actual floating shortcut and screenshot capture, native text selection, and bundled OCR on a dragged region. Each case opens a fresh Debug fixture, verifies the saved Room row and private PNG, and reopens the sentence and screenshot from Records. The cases clear Capture records and screenshots between runs on the disposable emulator.
+
+The harness sets the `captureDevice` instrumentation argument to enable the two Capture cases. Running the connected tasks directly without that argument runs the existing navigation and credential coverage. The [encrypted credential factory test](../android/core-credentials/src/androidTest/java/com/cityofstars/uniapp/credentials/EncryptedCredentialStoreTest.kt) uses a fake token to check Keystore, the backing filename used by the backup exclusions, and the encrypted preference round trip. Capture uses the local fixture and offline OCR. Device transfer is a separate manual check.
+
+Look for the following evidence locally and in the Actions artifact named `android-device-tests-<attempt>`. The Actions job log also records emulator and SDK versions.
+
+| Evidence | Location |
+| --- | --- |
+| Connected HTML reports | `android/<module>/build/reports/androidTests/connected/debug/index.html` |
+| Connected XML | `android/<module>/build/outputs/androidTest-results/connected/debug/` |
+| Emulator stdout, stderr and device logcat | `build/device-tests/` |
+| Capture failure screenshots | `build/device-tests/uniapp-device-failures/` |
 
 ## Manual acceptance
 

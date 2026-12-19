@@ -35,19 +35,29 @@ The first build needs access to the Gradle distribution and dependency repositor
 
 ## Prepare a test device
 
-For a physical device, enable USB debugging, authorize the computer and check `adb devices`. For an emulator, inspect acceleration and available virtual devices first.
+For a physical device, enable USB debugging, authorize the computer and check `adb devices`. The automated virtual-device lane uses a disposable `svc_test` AVD. [Its PowerShell data file](../../scripts/android-device-profile.psd1) is the source for both local setup and CI.
+
+| Setting | Canonical value |
+| --- | --- |
+| Device and image | Pixel 5 (`pixel_5`), `system-images;android-35;google_apis;x86_64` |
+| Display | 1080 × 2340 at 440 dpi |
+| Resources | 2 GB RAM, 4 vCPUs, 6 GiB data partition |
+| Build Tools | 36.0.0 |
+| Boot flags | `-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -accel on` |
+
+The local reference emulator version is **37.2.13.0** (build **16740729**). Use PowerShell 7.3 or later with the JDK 17 and SDK environment above. First check acceleration, then create or recreate the worktree's `svc_test` and install any missing SDK packages.
 
 ```powershell
-& "$env:ANDROID_HOME\emulator\emulator-check.exe" accel
-& "$env:ANDROID_HOME\emulator\emulator.exe" -list-avds
+& "$env:ANDROID_HOME\emulator\emulator.exe" -accel-check
+./scripts/test-android-device.ps1 -InstallSdk -CreateOnly
 ```
 
-The local AVD is named `svc_test`. Substitute an existing AVD name or create one in Device Manager. Run the following in a separate terminal with the same environment. Read-only mode and disabled snapshots keep the test session temporary.
+The script puts the device under `build/device-avd/` using a scoped `ANDROID_AVD_HOME`. Close any emulator using port 5554 before starting the lane. Run this command for cold-boot parity with GitHub Actions.
 
 ```powershell
-& "$env:ANDROID_HOME\emulator\emulator.exe" -avd svc_test -read-only -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel on
+./scripts/test-android-device.ps1
 ```
 
-In the build terminal, run `adb devices`. When multiple targets are connected, set `$env:ANDROID_SERIAL` to the intended serial before using adb. Check that `adb shell getprop sys.boot_completed` prints `1`. If an emulator stays offline, verify that Windows Hypervisor Platform is available to the shell running the emulator. Close a temporary emulator with `adb -s <emulator-serial> emu kill` using its actual serial.
+The run recreates the worktree AVD, wipes its data, and binds `ANDROID_SERIAL=emulator-5554` for both connected tasks. It waits for Android and the package manager, unlocks the display, disables animations and device networking, and collects logs before shutdown. The Capture tests grant and verify the permissions on that disposable device. If acceleration fails on Windows, check Windows Hypervisor Platform before running the lane.
 
 Return to the [build guide](../development.md) or run the [device tests](../testing.md#device-tests).
