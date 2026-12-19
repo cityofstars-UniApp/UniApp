@@ -3,19 +3,29 @@ package com.cityofstars.uniapp
 import android.app.Application
 import android.app.Instrumentation
 import android.database.sqlite.SQLiteDatabase
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.cityofstars.uniapp.credentials.CredentialReader
+import com.cityofstars.uniapp.credentials.RestrictedCredentialAccess
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -24,7 +34,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -98,6 +110,67 @@ class CaptureStartupTest {
             compose.onNodeWithText("Back").performClick()
             awaitText("First pending sentence")
             compose.waitUntil(5_000) { !orphan.exists() }
+        } finally {
+            compose.runOnUiThread { activity.pause().stop().destroy() }
+        }
+    }
+
+    @OptIn(RestrictedCredentialAccess::class)
+    @Suppress("DEPRECATION") // Robolectric uses NetworkInfo to set its active network.
+    @Test
+    fun assembledCapturePushChecksConnectivityAndUsesGitHubCredentialReader() {
+        val sentence = "Keep this sentence after push fails"
+        seedRecords(Row("pending", sentence))
+        val connectivity = checkNotNull(app.getSystemService(ConnectivityManager::class.java))
+        val networkInfo = checkNotNull(connectivity.activeNetworkInfo)
+        val network = checkNotNull(connectivity.activeNetwork)
+        val shadow = shadowOf(connectivity)
+        shadow.setActiveNetworkInfo(null)
+        val reads = AtomicInteger()
+        val requests = AtomicInteger()
+        val assembly = initializeAssembly(
+            app,
+            credentialReader = CredentialReader {
+                reads.incrementAndGet()
+                null
+            },
+            httpClient = OkHttpClient.Builder().addInterceptor {
+                requests.incrementAndGet()
+                throw IOException("This test cannot send HTTP requests")
+            }.build(),
+        )
+        val activity = compose.runOnUiThread { Robolectric.buildActivity(ComponentActivity::class.java).setup() }
+        try {
+            compose.runOnUiThread {
+                activity.get().setContent { UniApp(assembly.apps, assembly.installHostRoutes) }
+            }
+            compose.onNodeWithText("Capture").performClick()
+            awaitText("Records")
+            compose.onNodeWithText("Records").performClick()
+            awaitText(sentence)
+            val mark = compose.onNodeWithContentDescription("Mark $sentence for push")
+            val push = compose.onNodeWithText("Push")
+            mark.performClick()
+            awaitText("Marked: 1")
+
+            push.assertIsEnabled().performClick()
+            awaitText("Could not reach GitHub. Check your connection and try again.")
+            assertEquals(0, reads.get())
+            mark.assertIsOn()
+
+            compose.runOnUiThread {
+                shadow.setActiveNetworkInfo(networkInfo)
+                val capabilities = ShadowNetworkCapabilities.newInstance()
+                shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                shadow.setNetworkCapabilities(network, capabilities)
+            }
+            push.assertIsEnabled().performClick()
+            awaitText("Add or update a GitHub token with Gist permission in Settings, then try again.")
+            assertEquals(1, reads.get())
+            assertEquals(0, requests.get())
+            compose.onNodeWithText(sentence).assertIsDisplayed()
+            mark.assertIsOn()
+            assertTrue(screenshot("pending").isFile)
         } finally {
             compose.runOnUiThread { activity.pause().stop().destroy() }
         }

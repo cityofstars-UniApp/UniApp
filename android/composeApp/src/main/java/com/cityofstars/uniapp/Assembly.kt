@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.cityofstars.uniapp.capture.Capture
+import com.cityofstars.uniapp.credentials.CredentialReader
 import com.cityofstars.uniapp.credentials.CredentialStore
 import com.cityofstars.uniapp.credentials.RestrictedCredentialAccess
 import com.cityofstars.uniapp.github.GitHubServices
@@ -26,11 +27,19 @@ internal class AppAssembly(
 private const val SETTINGS = "settings"
 
 @OptIn(RestrictedCredentialAccess::class)
-internal fun initializeAssembly(context: Context): AppAssembly {
+internal fun initializeAssembly(context: Context): AppAssembly =
+    initializeAssembly(context, credentialReader = null, httpClient = OkHttpClient())
+
+@OptIn(RestrictedCredentialAccess::class)
+internal fun initializeAssembly(
+    context: Context,
+    credentialReader: CredentialReader?,
+    httpClient: OkHttpClient,
+): AppAssembly {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val settings = HostSettings(context, scope)
     val credentials = CredentialStore.create(context)
-    val github = GitHubServices.create(credentials.asReader(), OkHttpClient())
+    val github = GitHubServices.create(credentialReader ?: credentials.asReader(), httpClient)
     val patSaveFlow = PatSaveFlow(credentials, github.patValidator)
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
     val capture = Capture(context, settings.retentionDays, github.gistCreateService) {
