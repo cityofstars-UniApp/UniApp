@@ -12,4 +12,14 @@
     <string name="retention_saved">Retention days saved.</string>
     <string name="retention_invalid">Enter a whole number from 1 to 365.</string>
     <string name="retention_save_failed">Could not save retention days. Try again.</string>
+    <string name="github_pat_label">GitHub personal access token</string>
+    <string name="github_pat_not_configured">GitHub token is not configured</string>
+    <string name="github_pat_configured">GitHub token configured (%1$s)</string>
+    <string name="github_pat_save">Save and validate token</string>
+    <string name="github_pat_validating">Token saved. Checking with GitHub…</string>
+    <string name="github_pat_valid">Token saved and validated</string>
+    <string name="github_pat_invalid">Token saved. GitHub rejected it.</string>
+    <string name="github_pat_indeterminate">Token saved. GitHub could not confirm whether it is valid.</string>
+    <string name="github_pat_storage_unavailable">GitHub token storage is unavailable</string>
+    <string name="github_pat_status_unavailable">GitHub token status is unavailable</string>
 </resources>

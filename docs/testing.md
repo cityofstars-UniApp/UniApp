@@ -5,8 +5,8 @@ Start with the [build setup](development.md). Run these checks from the reposito
 ## Local tests
 
 ```powershell
-.\gradlew.bat :shared:testDebugUnitTest :composeApp:testDebugUnitTest :feature-capture:testDebugUnitTest
-.\gradlew.bat :composeApp:lintDebug :feature-sample:lintDebug :feature-capture:lintDebug :shared:lintDebug
+.\gradlew.bat :shared:testDebugUnitTest :composeApp:testDebugUnitTest :feature-capture:testDebugUnitTest :core-credentials:testDebugUnitTest :integration-github:testDebugUnitTest
+.\gradlew.bat :composeApp:lintDebug :feature-sample:lintDebug :feature-capture:lintDebug :shared:lintDebug :core-credentials:lintDebug :integration-github:lintDebug
 ```
 
 The [registry suite](../android/shared/src/test/java/com/cityofstars/uniapp/shared/SubAppRegistryTest.kt) covers an empty list, a snapshot of one entry, duplicate IDs and routes, the reserved home route and blank metadata. The app runs the [Compose tests](../android/composeApp/src/uiTest/java/com/cityofstars/uniapp/NavigationTest.kt) with Robolectric. The [host build script](../android/composeApp/build.gradle.kts) assigns the same UI sources to `testDebug` and `androidTest`.
@@ -14,6 +14,8 @@ The [registry suite](../android/shared/src/test/java/com/cityofstars/uniapp/shar
 Local results are under `android/<module>/build/reports/tests/testDebugUnitTest/index.html`. Check `android/<module>/build/reports/lint-results-debug.html` for lint findings.
 
 The Capture JVM and Robolectric suites cover crop geometry, Room persistence and rollback, pending and trash transitions, file cleanup, and the record screens. The host Robolectric suite covers retention settings and the merged app manifest's backup and permission behavior.
+
+The GitHub adapter suite uses a loopback MockWebServer and fake credentials to check request counts, protocol, result mapping and cancellation. The host JVM and Robolectric tests cover save ordering, stale validation, and the masked Settings UI. The credential store tests exercise status and persistence behavior using ordinary preferences. Android Keystore and encrypted storage require separate device verification.
 
 ## Device tests
 

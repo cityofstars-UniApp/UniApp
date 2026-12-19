@@ -4,8 +4,10 @@ UniApp ships a single APK. All application modules, resources and tests live in 
 
 | Module | Owns | Project dependencies |
 | --- | --- | --- |
-| [`:composeApp`](../android/composeApp/) | Application composition root, Activity, theme, home cards, Settings and navigation | `:shared`, `:feature-sample`, `:feature-capture` |
-| [`:shared`](../android/shared/) | Entry metadata and registration checks | None |
+| [`:composeApp`](../android/composeApp/) | Application composition root, Activity, theme, home cards, Settings and navigation | `:shared`, `:feature-sample`, `:feature-capture`, `:core-credentials`, `:integration-github` |
+| [`:shared`](../android/shared/) | Entry metadata, registration checks and UI-free credential and GitHub contracts | None |
+| [`:core-credentials`](../android/core-credentials/) | Keystore-backed GitHub token storage and masking, restricted credential reader | `:shared` |
+| [`:integration-github`](../android/integration-github/) | Saved-token validation and minimal Gist creation | `:shared`, `:core-credentials` |
 | [`:feature-sample`](../android/feature-sample/) | Public entry and installer, private screen | `:shared` |
 | [`:feature-capture`](../android/feature-capture/) | Capture controls, Android services, record screens, Capture Room database and private screenshots | `:shared` |
 
@@ -17,6 +19,10 @@ UniApp ships a single APK. All application modules, resources and tests live in 
 4. [Sample.kt](../android/feature-sample/src/main/java/com/cityofstars/uniapp/sample/Sample.kt) installs the destination and owns its UI. The Back button calls the host's return callback.
 
 [Capture.kt](../android/feature-capture/src/main/java/com/cityofstars/uniapp/capture/Capture.kt) installs the Capture controls, Records, detail and Trash. Application assembly creates one Capture instance, starts trash and orphan cleanup, and supplies retention days from the host's [Settings](../android/composeApp/src/main/java/com/cityofstars/uniapp/SettingsScreen.kt). Capture exposes the pending count to the assembly, which supplies supporting text to the home card. The Capture database owns record metadata and the screenshot store owns the final crops under private `files/screenshots/`.
+
+## GitHub companion services
+
+The existing host Settings route owns GitHub token entry. [Assembly.kt](../android/composeApp/src/main/java/com/cityofstars/uniapp/Assembly.kt) supplies the screen with the configuration contract and the save-and-validate flow. It injects the credential reader into the GitHub adapter, then holds the create-only Gist contract in the host assembly. The adapter validates with one read-only request after the token is stored. Capture's local controls and records use no GitHub services. The APK excludes encrypted credential preferences, screenshots, and the Capture database files from backup and device transfer.
 
 ## Connect a feature
 

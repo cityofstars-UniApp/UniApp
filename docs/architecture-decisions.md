@@ -12,7 +12,7 @@
 | D3 | Page UI | Single Activity + Compose NavHost | The officially recommended direction, no legacy baggage |
 | D4 | Integration shape | Native-page tier (in the MVP); WebView and system-overlay tiers are consumer-triggered | Three tiers cover the future shape spectrum; only tier 1 lands now |
 | D5 | Cross-platform | **No KMP; start Android-only** | Privileged capabilities cannot be replicated on iOS, sub-app shapes unknown — don't bet; `:shared` keeps only the portability discipline (§5) |
-| D6 | DI container | Koin | For service assembly and interface injection; per-platform implementations and initialization are still handled separately |
+| D6 | Dependency injection | Manual assembly | The host composition root constructs implementations and supplies narrow interfaces to consumers |
 
 ## 2. Frame of reference
 
@@ -39,7 +39,7 @@ UniApp/
 
 **Dependency direction**: `:composeApp → :feature-sample → :shared`, plus `:composeApp → :shared`.
 
-- The host's **assembly point** explicitly depends on the sample's public integration API and registers the entry, installs DI modules, and mounts routes; the home screen and generic navigation never touch the sample's internals.
+- The host's **assembly point** explicitly depends on the sample's public integration API, registers the entry, and mounts routes; the home screen and generic navigation remain independent of the sample's internals.
 - The sample does not depend on the host; future sub-apps never import each other, and may depend on shared capability libraries with a genuine need. `:shared` never depends on the host or sub-apps, nor on Compose.
 - Adding or removing the sample may change Gradle module declarations, dependencies, and the central assembly list; **the generic home screen, navigation mechanism, and shared services require no changes**. "The foundation stays put" does not include the assembly list.
 - Host settings (enable/disable, permission overview, credential entry) live in `:composeApp`; the sample's pages, page logic, and own settings live in `:feature-sample`.
@@ -50,7 +50,7 @@ UniApp/
 
 1. The first user appears → the capability is **hard-coded inside that user's own feature module** (no new module);
 2. A second user appears → create the `:integration-llm` module and sink the capability out of the first module; the interface lives in that integration module, never in `:shared` (keeping the foundation from fattening on business capabilities);
-3. Hard constraint: **secrets always go through `:shared`'s `CredentialStore`** (no reinvented storage); heavy dependencies like HTTP clients hang only on the integration module, never entering `:shared`.
+3. Credential implementations belong in `:core-credentials`. Credential configuration and status contracts in `:shared` expose masked values. The host composition root supplies restricted plaintext access to native integrations that require it. HTTP dependencies stay outside `:shared`.
 
 Dependency direction: `:feature-a ──► :integration-llm ──► :shared`. Integration modules are peers of feature modules (both are library modules); integration never depends on any feature.
 
@@ -58,7 +58,7 @@ Dependency direction: `:feature-a ──► :integration-llm ──► :shared`.
 
 **Data storage: unambiguous ownership, implement on demand**.
 
-1. **Foundation data** → `:shared`: registry enable/disable state, global config, credentials;
+1. **Foundation data** → host-owned configuration. Encrypted credentials belong to `:core-credentials`.
 2. **The sample's own config** → `:feature-sample`: config keys in the sample namespace, persistence wrappers in its own `data/` package, free to reuse `:shared`'s KV service. The MVP verifies one input surviving a restart; Room not required;
 3. **Future business data** → whichever module owns the data: entities, DAOs, repositories, and migrations follow the data owner. When Room appears, prefer per-ownership database files over independent sub-apps sharing business tables; a separate database is this project's default strategy, not Room's only supported shape.
 
@@ -87,7 +87,7 @@ Only tier ① is implemented this round. WebView content trust, permissions, and
 |---|---|---|
 | Language | Kotlin 2.x | |
 | Page UI | Jetpack Compose + Navigation | Single Activity |
-| DI | Koin | Service registry |
+| DI | Manual assembly | Host composition root |
 | Events | StateFlow / SharedFlow | Typed events |
 | Config | DataStore | Non-sensitive config |
 | Credentials | Android Keystore + encrypted at rest | Keystore manages the encryption keys; ciphertext at rest; plaintext persistence or logging forbidden |
@@ -99,14 +99,14 @@ Only tier ① is implemented this round. WebView content trust, permissions, and
 
 | DSH discipline | Landing in this project |
 |---|---|
-| ① Service registry | Koin container + `:shared` contract interfaces; consumers depend on interfaces only |
+| ① Service assembly | Host composition root + `:shared` contract interfaces |
 | ② Typed events | Host-level SharedFlow event contracts; subscribers declare subscriptions, zero cross-module holding |
 | ③ Reversible registration | Subscriptions cancel with their coroutine scope; external listeners and resources are released explicitly in `onDispose`/`finally`. Removing a Compose page does not automatically roll back system registrations |
 
 ## 8. Guardrails (matter more than the architecture)
 
 1. **Extract on actual reuse**: implement a first need in its owning module; evaluate extraction only when a second real user appears. Host-generic services go to `:shared`, shared business capabilities to `:integration-*`; code never auto-sinks into the foundation.
-2. **No empty modules**: exactly three modules exist; no UI-contract, database-factory, backup, or future-extension placeholder modules.
+2. **No empty modules**: add modules when they own an implemented capability with a defined boundary.
 3. **Run one sample through first**: registration, pages, all four shared services, and own-config persistence; sub-apps carry no independent application, and no second sub-app is required.
 4. **Central assembly, isolated internals**: integration changes are confined to module declarations, dependencies, and the assembly list; the generic host UI and shared services never follow business changes.
 5. **Acceptance closed loop**: after temporarily removing the sample, the host builds, runs, and shows the empty state; restore it afterwards; the final delivery always keeps the single sample — consistent with FR-6 of the requirements document.
@@ -116,7 +116,7 @@ Only tier ① is implemented this round. WebView content trust, permissions, and
 - ❌ dex dynamic loading, runtime plugin frameworks (RePlugin/VirtualAPK, etc.)
 - ❌ Declarative plugin manifests (JSON manifest), API freezing, activation-event systems
 - ❌ Sub-app processes
-- ❌ Hilt (Koin is lighter; its DSL matches the registry mindset)
+- ❌ Dependency injection frameworks
 - ❌ **KMP source-set structure and expect/actual** (re-evaluated when iOS is proposed)
 - ❌ Kotlin/Wasm / Web target
 - ❌ Prebuilt consumer-less shared services

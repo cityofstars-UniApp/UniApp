@@ -20,13 +20,24 @@ import org.xmlpull.v1.XmlPullParser
 @Config(sdk = [35])
 class CaptureBackupRulesTest {
     @Test
-    fun mergedManifestDisallowsBackupAndNetworkAndReferencesBothRules() {
+    fun mergedManifestDisallowsBackupAndAllowsOnlyRequiredNetworkPermissions() {
         val app = RuntimeEnvironment.getApplication()
         val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(
             PackageManager.GET_PERMISSIONS.toLong(),
         ))
         assertFalse(checkNotNull(info.applicationInfo).flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0)
-        assertFalse(Manifest.permission.INTERNET in info.requestedPermissions.orEmpty())
+        assertEquals(
+            setOf(
+                Manifest.permission.INTERNET,
+                Manifest.permission.ACCESS_NETWORK_STATE,
+                Manifest.permission.SYSTEM_ALERT_WINDOW,
+                Manifest.permission.POST_NOTIFICATIONS,
+                Manifest.permission.FOREGROUND_SERVICE,
+                Manifest.permission.FOREGROUND_SERVICE_SPECIAL_USE,
+                "${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            ),
+            info.requestedPermissions.orEmpty().toSet(),
+        )
 
         val config = Properties()
         val configStream = checkNotNull(javaClass.getResourceAsStream("/com/android/tools/test_config.properties"))
@@ -41,8 +52,9 @@ class CaptureBackupRulesTest {
     }
 
     @Test
-    fun allBackupSectionsExcludeTheScreenshotsAndDatabaseFiles() {
+    fun allBackupSectionsExcludeCredentialsScreenshotsAndDatabaseFiles() {
         val required = setOf(
+            "sharedpref" to "github_credentials.xml",
             "file" to "screenshots/",
             "database" to "capture-records.db",
             "database" to "capture-records.db-wal",
