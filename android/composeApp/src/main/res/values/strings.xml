@@ -4,4 +4,12 @@
     <string name="available">Available</string>
     <string name="empty_title">No apps available</string>
     <string name="empty_hint">Register a sub-app to see it here.</string>
+    <string name="pending_count">Pending: %1$d</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_save">Save</string>
+    <string name="retention_days">Trash retention days</string>
+    <string name="retention_saved">Retention days saved.</string>
+    <string name="retention_invalid">Enter a whole number from 1 to 365.</string>
+    <string name="retention_save_failed">Could not save retention days. Try again.</string>
 </resources>

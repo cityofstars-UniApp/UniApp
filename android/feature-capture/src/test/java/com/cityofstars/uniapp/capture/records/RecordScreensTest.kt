@@ -1,0 +1,223 @@
+package com.cityofstars.uniapp.capture.records
+
+import android.content.ClipboardManager
+import android.graphics.Bitmap
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.room.Room
+import java.io.IOException
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class RecordScreensTest {
+    @get:Rule val compose = createComposeRule()
+
+    private lateinit var database: RecordDatabase
+    private lateinit var records: RecordRepository
+    private val screenshots = TestScreenshots()
+    private val app get() = RuntimeEnvironment.getApplication()
+
+    @Before
+    fun setUp() {
+        database = Room.inMemoryDatabaseBuilder(app, RecordDatabase::class.java).build()
+        records = RecordRepository(database, screenshots)
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun pendingListMarksRecordsAndDismissesTheFullImageByTappingIt() {
+        screenshots.preview = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+        runBlocking { records.create(input("A pending sentence", 1)) }
+        compose.setContent { RecordsScreen(records, screenshots, {}, {}, {}) }
+
+        awaitText("A pending sentence")
+        compose.onNodeWithText("com.example.reader", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("View image").performClick()
+        val imageDescription = "Full screenshot. Tap to close."
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasContentDescription(imageDescription))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription(imageDescription).performClick()
+        compose.onNodeWithContentDescription(imageDescription).assertDoesNotExist()
+        compose.onNodeWithText("Select all").performClick()
+        awaitText("Marked: 1")
+        compose.onNodeWithText("Clear all").performClick()
+        awaitText("Marked: 0")
+        compose.onNodeWithText("Push").assertDoesNotExist()
+    }
+
+    @Test
+    fun detailCopiesPersistedTextDiscardsDraftOnBackAndTrashesWithoutConfirmation() {
+        val record = runBlocking { records.create(input("Persisted sentence", 1)) }
+        var open by mutableStateOf(true)
+        compose.setContent {
+            if (open) RecordDetailScreen(record.id, records, screenshots) { open = false }
+            else Text("Returned to list")
+        }
+        awaitText("Copy")
+        compose.onNode(hasSetTextAction()).performTextReplacement("Unsaved sentence")
+        compose.onNodeWithText("Copy").performClick()
+        val clipboard = app.getSystemService(ClipboardManager::class.java)
+        assertEquals("Persisted sentence", clipboard.primaryClip?.getItemAt(0)?.text)
+        awaitText("Sentence copied")
+        compose.onNodeWithText("Back").performClick()
+        compose.onNodeWithText("Record details").assertDoesNotExist()
+        assertEquals("Persisted sentence", runBlocking { records.listPending().single().sentence })
+
+        compose.runOnIdle { open = true }
+        awaitText("Delete")
+        compose.onNodeWithText("Mark for push").performClick()
+        compose.waitUntil(5_000) { runBlocking { records.listMarkedForPush().isNotEmpty() } }
+        compose.onNodeWithText("Delete").performClick()
+        awaitText("Returned to list")
+        assertEquals(record.id, runBlocking { records.listTrash().single().id })
+        assertEquals(false, runBlocking { records.listTrash().single().markedForPush })
+    }
+
+    @Test
+    fun detailKeepsBlankEditOpenAndReturnsAfterSuccessfulSave() {
+        val record = runBlocking { records.create(input("Original sentence", 1)) }
+        var open by mutableStateOf(true)
+        compose.setContent {
+            if (open) RecordDetailScreen(record.id, records, screenshots) { open = false }
+            else Text("Returned to list")
+        }
+        awaitText("Save")
+        compose.onNode(hasSetTextAction()).performTextReplacement(" ")
+        compose.onNodeWithText("Save").performClick()
+        awaitText("The sentence cannot be blank.")
+        compose.onNodeWithText("Record details").assertIsDisplayed()
+        assertEquals("Original sentence", runBlocking { records.listPending().single().sentence })
+        compose.onNode(hasSetTextAction()).performTextReplacement("Updated sentence")
+        compose.onNodeWithText("Save").performClick()
+        awaitText("Returned to list")
+        assertEquals("Updated sentence", runBlocking { records.listPending().single().sentence })
+    }
+
+    @Test
+    fun detailRejectsTrashedIds() {
+        val record = runBlocking {
+            records.create(input("Trashed sentence", 1)).also { records.trash(it.id) }
+        }
+        assertCannotOpen(record.id)
+    }
+
+    @Test
+    fun detailRejectsMissingIds() {
+        assertCannotOpen("missing")
+    }
+
+    private fun assertCannotOpen(id: String) {
+        var open by mutableStateOf(true)
+        compose.setContent {
+            if (open) RecordDetailScreen(id, records, screenshots) { open = false }
+            else Text("Returned to list")
+        }
+        awaitText("Returned to list")
+        compose.onNodeWithText("Save").assertDoesNotExist()
+    }
+
+    @Test
+    fun detailRetainsTheDraftWhenSavingFails() {
+        val record = runBlocking { records.create(input("Persisted sentence", 1)) }
+        val failing = object : RecordDao by database.dao() {
+            override suspend fun updateSentence(id: String, text: String): Int =
+                throw IOException("injected update failure")
+        }
+        val repository = RecordRepository(database, screenshots, dao = failing)
+        compose.setContent { RecordDetailScreen(record.id, repository, screenshots) { error("Left detail") } }
+        awaitText("Save")
+        compose.onNode(hasSetTextAction()).performTextReplacement("Edited sentence")
+        compose.onNodeWithText("Save").performClick()
+        awaitText("Could not access records. Try again.")
+        compose.onNodeWithText("Edited sentence").assertIsDisplayed()
+        assertEquals("Persisted sentence", runBlocking { records.listPending().single().sentence })
+    }
+
+    @Test
+    fun trashRestoresDirectlyAndConfirmsPermanentDeletionAndClear() {
+        runBlocking {
+            for (sentence in listOf("Restore me", "Delete me")) {
+                records.trash(records.create(input(sentence, 1)).id)
+            }
+        }
+        val retention = flowOf(12)
+        compose.setContent { TrashScreen(records, retention, {}) }
+
+        awaitText("Items are permanently deleted after 12 days.")
+        awaitText("Restore me")
+        compose.onAllNodesWithText("Restore").onFirst().performClick()
+        compose.waitUntil(5_000) { runBlocking { records.listPending().size == 1 } }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Delete permanently").fetchSemanticsNodes().size == 1 }
+        compose.onNodeWithText("Delete permanently").performClick()
+        awaitText("Permanently delete this record and its screenshot?")
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(1, runBlocking { records.listTrash().size })
+        compose.onNodeWithText("Delete permanently").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        awaitText("Trash is empty")
+        compose.onNodeWithText("Clear Trash").assertIsNotEnabled()
+
+        runBlocking { records.trash(records.listPending().single().id) }
+        awaitText("Restore")
+        compose.onNodeWithText("Clear Trash").performClick()
+        awaitText("Permanently delete all items and screenshots in Trash?")
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(1, runBlocking { records.listTrash().size })
+        compose.onNodeWithText("Clear Trash").performClick()
+        compose.onNodeWithText("Clear").performClick()
+        awaitText("Trash is empty")
+        compose.onNodeWithText("Clear Trash").assertIsNotEnabled()
+    }
+
+    @Test
+    fun enteringTrashPurgesRecordsAtTheConfiguredBoundary() {
+        var now = 86_400_000L
+        val repository = RecordRepository(database, screenshots, clock = { now })
+        val expired = runBlocking {
+            repository.create(input("Expired sentence", 1)).also { repository.trash(it.id) }
+        }
+        now += 86_400_000L
+        val retention = flowOf(1)
+        compose.setContent { TrashScreen(repository, retention, {}) }
+
+        awaitText("Items are permanently deleted after 1 day.")
+        awaitText("Trash is empty")
+        assertEquals(emptyList<Record>(), runBlocking { repository.listTrash() })
+        assertEquals(false, expired.screenshotPath in screenshots.paths)
+        compose.onNodeWithText("Expired sentence").assertDoesNotExist()
+    }
+
+    private fun awaitText(text: String) {
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    }
+}

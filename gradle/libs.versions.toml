@@ -1,7 +1,15 @@
+[versions]
+room = "2.6.1"
+
 [libraries]
+room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
+room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+datastore-preferences = "androidx.datastore:datastore-preferences:1.1.4"
 compose-bom = "androidx.compose:compose-bom:2025.04.01"
 compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-ui-test = { module = "androidx.compose.ui:ui-test-junit4" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 activity-compose = "androidx.activity:activity-compose:1.10.1"
 navigation-compose = "androidx.navigation:navigation-compose:2.8.9"
 lifecycle-runtime-compose = "androidx.lifecycle:lifecycle-runtime-compose:2.8.7"

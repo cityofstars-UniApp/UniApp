@@ -17,31 +17,40 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { UniApp(installedApps) }
+        val assembly = (application as UniAppApplication).assembly
+        setContent { UniApp(assembly.apps, assembly.installHostRoutes) }
     }
 }
 
 internal class SubApp(
     val entry: SubAppEntry,
-    val install: (NavGraphBuilder, String, () -> Unit) -> Unit,
+    val supportingText: @Composable () -> String? = { null },
+    val install: (NavGraphBuilder, String, (String) -> Unit, () -> Unit) -> Unit,
 )
 
 private const val HOME = "home"
 
 @Composable
-internal fun UniApp(apps: List<SubApp>) {
+internal fun UniApp(
+    apps: List<SubApp>,
+    installHostRoutes: (NavGraphBuilder, () -> Unit) -> Unit = { _, _ -> },
+) {
     val registry = remember(apps) { SubAppRegistry(apps.map { it.entry }, HOME) }
+    val presentation = remember(apps) { apps.associateBy { it.entry.id } }
     val nav = rememberNavController()
+    val navigate: (String) -> Unit = { route -> nav.navigate(route) { launchSingleTop = true } }
+    val back: () -> Unit = { nav.popBackStack() }
     UniAppTheme {
         NavHost(navController = nav, startDestination = HOME) {
             composable(HOME) {
-                HomeScreen(registry.entries) { entry ->
-                    nav.navigate(entry.entryRoute) { launchSingleTop = true }
+                HomeScreen(registry.entries, { entry -> presentation.getValue(entry.id).supportingText() }) { entry ->
+                    navigate(entry.entryRoute)
                 }
             }
             for (app in apps) {
-                app.install(this, app.entry.entryRoute) { nav.popBackStack() }
+                app.install(this, app.entry.entryRoute, navigate, back)
             }
+            installHostRoutes(this, back)
         }
     }
 }
