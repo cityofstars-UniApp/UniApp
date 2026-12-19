@@ -32,6 +32,7 @@ import com.cityofstars.uniapp.shared.CredentialConfigService
 import com.cityofstars.uniapp.shared.CredentialStatus
 import com.cityofstars.uniapp.shared.PatValidationOutcome
 import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,21 +98,26 @@ internal fun SettingsScreen(
 }
 
 @Composable
-internal fun GitHubPatSettings(credentials: CredentialConfigService, patSaveFlow: PatSaveFlow) {
+internal fun GitHubPatSettings(
+    credentials: CredentialConfigService,
+    patSaveFlow: PatSaveFlow,
+    statusDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
     val scope = rememberCoroutineScope()
     var draft by remember { mutableStateOf("") }
     var draftRevision by remember { mutableStateOf(0) }
     var latestSave by remember { mutableStateOf(0) }
+    var hasPostSaveStatus by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<CredentialStatus?>(null) }
     var statusUnavailable by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(credentials) {
         try {
-            val storedStatus = withContext(Dispatchers.IO) { credentials.patStatus() }
-            if (latestSave == 0) status = storedStatus
+            val storedStatus = withContext(statusDispatcher) { credentials.patStatus() }
+            if (!hasPostSaveStatus) status = storedStatus
         } catch (_: IOException) {
-            if (latestSave == 0) statusUnavailable = true
+            if (!hasPostSaveStatus) statusUnavailable = true
         }
     }
     when (val storedStatus = status) {
@@ -146,11 +152,12 @@ internal fun GitHubPatSettings(credentials: CredentialConfigService, patSaveFlow
                         if (submittedRevision == draftRevision) draft = ""
                         feedback = R.string.github_pat_validating
                         val storedStatus = try {
-                            withContext(Dispatchers.IO) { credentials.patStatus() }
+                            withContext(statusDispatcher) { credentials.patStatus() }
                         } catch (_: IOException) {
                             null
                         }
                         if (save == latestSave) {
+                            hasPostSaveStatus = true
                             status = storedStatus
                             statusUnavailable = storedStatus == null
                         }
