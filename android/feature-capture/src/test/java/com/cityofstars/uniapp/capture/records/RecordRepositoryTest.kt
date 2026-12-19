@@ -3,6 +3,7 @@ package com.cityofstars.uniapp.capture.records
 import android.graphics.Bitmap
 import androidx.room.Room
 import java.io.IOException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,6 +47,18 @@ class RecordRepositoryTest {
         assertEquals("screenshots/${record.id}.png", record.screenshotPath)
         assertEquals(listOf(record), records.listPending())
         assertEquals(setOf(record.screenshotPath), screenshots.paths)
+    }
+
+    @Test
+    fun pendingCountExcludesTrashAndIncludesRestoredRecords() = runBlocking {
+        assertEquals(0, records.pendingCount.first())
+        val record = records.create(input("First sentence", 1))
+        records.create(input("Second sentence", 2))
+        assertEquals(2, records.pendingCount.first())
+        records.trash(record.id)
+        assertEquals(1, records.pendingCount.first())
+        records.restore(record.id)
+        assertEquals(2, records.pendingCount.first())
     }
 
     @Test

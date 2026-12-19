@@ -76,6 +76,28 @@ class RecordScreensTest {
     }
 
     @Test
+    fun rowCheckboxPersistsOnlyThatRecordAndRowTapPassesItsId() {
+        val record = runBlocking {
+            records.create(input("Another pending sentence", 1))
+            records.create(input("Selected sentence", 2))
+        }
+        var openedId: String? = null
+        compose.setContent { RecordsScreen(records, screenshots, {}, {}, { openedId = it }) }
+        awaitText("Selected sentence")
+
+        val checkbox = compose.onNodeWithContentDescription("Mark Selected sentence for push")
+        checkbox.performClick()
+        awaitText("Marked: 1")
+        assertEquals(listOf(record.id), runBlocking { records.listMarkedForPush().map { it.id } })
+        checkbox.performClick()
+        awaitText("Marked: 0")
+        assertEquals(emptyList<Record>(), runBlocking { records.listMarkedForPush() })
+
+        compose.onNodeWithText("Selected sentence").performClick()
+        compose.runOnIdle { assertEquals(record.id, openedId) }
+    }
+
+    @Test
     fun detailCopiesPersistedTextDiscardsDraftOnBackAndTrashesWithoutConfirmation() {
         val record = runBlocking { records.create(input("Persisted sentence", 1)) }
         var open by mutableStateOf(true)
