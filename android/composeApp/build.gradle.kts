@@ -37,6 +37,7 @@ kotlin { jvmToolchain(17) }
 dependencies {
     implementation(project(":shared"))
     implementation(project(":feature-sample"))
+    implementation(project(":feature-capture"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.navigation.compose)

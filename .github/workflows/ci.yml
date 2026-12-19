@@ -29,5 +29,5 @@ jobs:
         run: >-
           .\gradlew.bat --console=plain --no-daemon --stacktrace
           :composeApp:assembleDebug
-          :shared:testDebugUnitTest :composeApp:testDebugUnitTest
-          :composeApp:lintDebug :feature-sample:lintDebug :shared:lintDebug
+          :shared:testDebugUnitTest :composeApp:testDebugUnitTest :feature-capture:testDebugUnitTest
+          :composeApp:lintDebug :feature-sample:lintDebug :feature-capture:lintDebug :shared:lintDebug

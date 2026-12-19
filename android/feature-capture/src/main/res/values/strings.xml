@@ -1,0 +1,19 @@
+<resources>
+    <string name="capture_title">Capture</string>
+    <string name="capture_back">Back</string>
+    <string name="capture_floating_mode">Floating mode</string>
+    <string name="capture_accessibility_label">UniApp Capture</string>
+    <string name="capture_accessibility_description">Enables UniApp’s floating Capture shortcut.</string>
+    <string name="capture_accessibility_status">Accessibility service: %1$s</string>
+    <string name="capture_overlay_status">Overlay permission: %1$s</string>
+    <string name="capture_permission_ready">Ready</string>
+    <string name="capture_permission_missing">Not enabled</string>
+    <string name="capture_enable_accessibility">Enable UniApp Capture in Accessibility settings, then return and turn on Floating mode.</string>
+    <string name="capture_enable_overlay">Allow UniApp to display over other apps, then return and turn on Floating mode.</string>
+    <string name="capture_settings_unavailable">Open your device settings to grant this permission.</string>
+    <string name="capture_open_settings">Open settings</string>
+    <string name="capture_cancel">Cancel</string>
+    <string name="capture_unavailable">Capture is not available yet</string>
+    <string name="capture_notification_channel">Floating Capture</string>
+    <string name="capture_notification_title">Floating mode is on</string>
+</resources>

@@ -8,7 +8,7 @@ Run these commands in PowerShell from the repository root.
 .\gradlew.bat projects :composeApp:assembleDebug
 ```
 
-Check that Gradle lists `:composeApp`, `:feature-sample` and `:shared`. The APK is at `android/composeApp/build/outputs/apk/debug/composeApp-debug.apk`.
+Check that Gradle lists `:composeApp`, `:feature-sample`, `:feature-capture` and `:shared`. The host build includes both features in `android/composeApp/build/outputs/apk/debug/composeApp-debug.apk`.
 
 With the intended test device connected, install the APK and open **UniApp**.
 
@@ -17,4 +17,4 @@ adb install -r .\android\composeApp\build\outputs\apk\debug\composeApp-debug.apk
 adb shell am start -n com.cityofstars.uniapp/.MainActivity
 ```
 
-The home screen should show one Sample card. Continue with the [test checklist](testing.md).
+The home screen should show Sample followed by Capture. Continue with the [test checklist](testing.md).

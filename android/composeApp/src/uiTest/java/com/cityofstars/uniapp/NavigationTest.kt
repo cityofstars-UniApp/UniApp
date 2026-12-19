@@ -3,6 +3,7 @@ package com.cityofstars.uniapp
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,8 +20,19 @@ class NavigationTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun sampleOpensFromTheOnlyCardAndReturnsWithButton() {
+    fun sampleOpensFromHomeAndReturnsWithButton() {
         openSample()
+        compose.onNodeWithText("Back").performClick()
+        assertHome()
+    }
+
+    @Test
+    fun captureOpensItsControlPageAndReturnsHome() {
+        assertHome()
+        compose.onNodeWithText("Capture").performClick()
+        compose.onNodeWithText("Floating mode").assertIsDisplayed()
+        compose.onNodeWithText("Accessibility service:", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Overlay permission:", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Back").performClick()
         assertHome()
     }
@@ -50,8 +62,11 @@ class NavigationTest {
 
     private fun assertHome() {
         compose.onNodeWithText("My apps").assertIsDisplayed()
-        compose.onAllNodes(hasClickAction()).assertCountEquals(1)
+        val cards = compose.onAllNodes(hasClickAction())
+        cards.assertCountEquals(2)
+        cards[0].assertTextContains("Sample")
+        cards[1].assertTextContains("Capture")
         compose.onAllNodesWithText("Sample").assertCountEquals(1)
-        compose.onNodeWithText("Available").assertIsDisplayed()
+        compose.onAllNodesWithText("Available").assertCountEquals(2)
     }
 }
