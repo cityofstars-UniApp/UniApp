@@ -106,6 +106,22 @@ class CaptureRuntimeTest {
         assertEquals("source.app", fixture.visible?.frame?.sourcePackage)
     }
 
+    @Test fun activeSourceDisconnectClosesOverlayRemovesFrameAndPreventsAnotherScreenshot() = runTest {
+        val fixture = Fixture(this)
+        fixture.capture()
+        runCurrent()
+        val frame = checkNotNull(fixture.visible).frame
+        fixture.runtime.disconnectSource(fixture.sourceToken)
+        assertNull(fixture.visible)
+        assertEquals("overlay close", fixture.events.last())
+        assertEquals(listOf(frame.image), fixture.removed)
+
+        fixture.capture()
+        runCurrent()
+        assertEquals(listOf(CaptureNotice.CAPTURE_FAILED), fixture.notices)
+        assertEquals(1, fixture.events.count { it == "screenshot" })
+    }
+
     @Test fun failedRecaptureRestoresDraftAndSuccessReplacesAndDeletesFrame() = runTest {
         val fixture = Fixture(this)
         fixture.capture()
@@ -128,18 +144,53 @@ class CaptureRuntimeTest {
         assertEquals(listOf(old.frame.image, newImage), fixture.removed)
     }
 
-    @Test fun invalidRegionSkipsOcrAndCloseDiscardsLateRecognizedWords() = runTest {
+    @Test fun invalidRegionAndRecognizerFailureClearBusyStateAndAllowRetry() = runTest {
         val fixture = Fixture(this)
         fixture.capture()
         runCurrent()
         fixture.runtime.ballClick(fixture.ballToken)
+        val frame = checkNotNull(fixture.visible).frame
         fixture.runtime.region(CropBounds(0, 0, 8, 20))
         runCurrent()
         assertFalse(fixture.events.contains("ocr"))
+        assertSame(frame, fixture.visible?.frame)
+        assertEquals(BallState.RUBBER, fixture.visible?.mode)
+        assertFalse(checkNotNull(fixture.visible).busy)
+        assertEquals(CaptureNotice.EMPTY_REGION, fixture.notices.last())
+        val region = CropBounds(0, 0, 20, 20)
+        fixture.runtime.region(region)
+        runCurrent()
+        assertEquals(BallState.RESULT, fixture.visible?.mode)
+
+        fixture.runtime.ballClick(fixture.ballToken)
+        fixture.runtime.ballClick(fixture.ballToken)
+        fixture.ocrResult = CompletableDeferred()
+        fixture.runtime.region(region)
+        runCurrent()
+        assertTrue(checkNotNull(fixture.visible).busy)
+        fixture.ocrResult.completeExceptionally(IOException("Recognizer failure"))
+        runCurrent()
+        assertSame(frame, fixture.visible?.frame)
+        assertEquals(BallState.RUBBER, fixture.visible?.mode)
+        assertFalse(checkNotNull(fixture.visible).busy)
+        assertEquals(2, fixture.notices.count { it == CaptureNotice.EMPTY_REGION })
+        val words = listOf(TextBlock("Retry result", CropBounds(1, 2, 10, 20)))
+        fixture.ocrResult = CompletableDeferred(words)
+        fixture.runtime.region(region)
+        runCurrent()
+        assertEquals(BallState.RESULT, fixture.visible?.mode)
+        assertEquals(words, fixture.visible?.blocks)
+    }
+
+    @Test fun closeDiscardsLateRecognizedWords() = runTest {
+        val fixture = Fixture(this)
+        fixture.capture()
+        runCurrent()
+        fixture.capture()
         fixture.ocrResult = CompletableDeferred()
         fixture.runtime.region(CropBounds(0, 0, 20, 20))
         runCurrent()
-        assertTrue(fixture.events.contains("ocr"))
+        assertTrue(checkNotNull(fixture.visible).busy)
         fixture.runtime.close()
         fixture.ocrResult.complete(listOf(TextBlock("Late", CropBounds(1, 2, 10, 20))))
         runCurrent()
@@ -224,6 +275,64 @@ class CaptureRuntimeTest {
         fixture.saveResult.complete(Unit)
         runCurrent()
         assertEquals(listOf(frame.image), fixture.removed)
+    }
+
+    @Test fun failedSaveAfterScreenSuspensionReopensSameDraftAndFrameOnTheNextTap() = runTest {
+        val fixture = Fixture(this)
+        fixture.capture()
+        runCurrent()
+        fixture.select()
+        fixture.runtime.edit("Retain my edit")
+        val original = checkNotNull(fixture.visible)
+        fixture.saveResult = CompletableDeferred()
+        fixture.runtime.save()
+        runCurrent()
+        fixture.runtime.suspendBall(fixture.ballToken)
+        fixture.saveResult.completeExceptionally(IOException("Storage failure"))
+        runCurrent()
+        assertNull(fixture.visible)
+        assertEquals(CaptureNotice.SAVE_FAILED, fixture.notices.last())
+        assertTrue(fixture.removed.isEmpty())
+
+        fixture.capture()
+        assertEquals(original, fixture.visible)
+        assertEquals(1, fixture.events.count { it == "screenshot" })
+        fixture.runtime.edit("Edited after reopening")
+        fixture.runtime.suspendBall(fixture.ballToken)
+        fixture.capture()
+        assertEquals("Edited after reopening", fixture.visible?.draft?.text)
+        fixture.saveResult = CompletableDeferred(Unit)
+        fixture.runtime.save()
+        runCurrent()
+        assertEquals("Edited after reopening", fixture.writes.last().sentence)
+        assertEquals(listOf(original.frame.image), fixture.removed)
+        assertNull(fixture.visible)
+    }
+
+    @Test fun failedSaveAfterConnectionReplacementCanBeReopenedAndDiscarded() = runTest {
+        val fixture = Fixture(this)
+        fixture.capture()
+        runCurrent()
+        fixture.select()
+        val original = checkNotNull(fixture.visible)
+        fixture.saveResult = CompletableDeferred()
+        fixture.runtime.save()
+        runCurrent()
+        fixture.runtime.connectSource(fixture.source())
+        val newBall = fixture.runtime.connectBall(fixture.ball())
+        fixture.saveResult.completeExceptionally(IOException("Storage failure"))
+        runCurrent()
+        assertTrue(fixture.removed.isEmpty())
+        assertNull(fixture.visible)
+
+        fixture.runtime.ballClick(newBall)
+        assertEquals(original, fixture.visible)
+        fixture.runtime.close()
+        assertEquals(listOf(original.frame.image), fixture.removed)
+        assertNull(fixture.visible)
+        fixture.runtime.ballClick(newBall)
+        runCurrent()
+        assertEquals(2, fixture.events.count { it == "screenshot" })
     }
 
     private class Fixture(scope: TestScope) : CaptureOverlay {

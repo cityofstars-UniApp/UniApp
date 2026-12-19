@@ -70,6 +70,7 @@ internal class CaptureRuntime(
     private var operation: Job? = null
     private var generation = 0L
     private var savingFrame: CaptureFrame? = null
+    private var failedSave: CaptureSession? = null
 
     fun connectSource(port: CaptureSource): Any {
         val replaced = source != null
@@ -104,8 +105,15 @@ internal class CaptureRuntime(
     }
 
     fun ballClick(token: Any) {
-        if (ball?.token !== token || operation != null || savingFrame != null) return
+        val floating = ball ?: return
+        if (floating.token !== token || operation != null || savingFrame != null) return
         val current = session
+        val retry = failedSave
+        if (current == null && retry != null) {
+            publish(retry)
+            if (ball === floating) floating.port.restore(aboveOverlay = true)
+            return
+        }
         val transition = (current?.mode ?: BallState.READY).transition(BallEvent.CLICK)
         when (transition.action) {
             BallAction.START_CAPTURE -> recapture()
@@ -164,6 +172,7 @@ internal class CaptureRuntime(
                 if (ball === floating) floating.port.restore(aboveOverlay = true)
                 session = replacement
                 candidate = null
+                if (old != null && old.frame === failedSave?.frame) failedSave = null
                 old?.let { images.remove(it.frame.image) }
                 if (replacement.blocks.isEmpty()) notice(CaptureNotice.NEED_OCR)
             } catch (_: TimeoutCancellationException) {
@@ -256,13 +265,14 @@ internal class CaptureRuntime(
                 Log.w("Capture", "Could not save captured sentence", failure)
             } finally {
                 savingFrame = null
-                if (session?.frame !== frame) {
-                    images.remove(frame.image)
-                } else if (saved) {
-                    endSession()
+                if (saved) {
+                    failedSave = null
+                    if (session?.frame === frame) endSession() else images.remove(frame.image)
                     notice(CaptureNotice.SAVED)
                 } else {
-                    publish(current)
+                    // The window may have closed while the repository still owned the input frame.
+                    failedSave = current
+                    if (session?.frame === frame) publish(current)
                     notice(CaptureNotice.SAVE_FAILED)
                 }
             }
@@ -270,7 +280,11 @@ internal class CaptureRuntime(
     }
 
     fun close() {
-        if (savingFrame == null) endSession()
+        if (savingFrame != null) return
+        val detached = failedSave?.frame?.takeIf { it !== session?.frame }
+        failedSave = null
+        endSession()
+        detached?.let { images.remove(it.image) }
     }
 
     private fun endSession(restoreBall: Boolean = true) {
@@ -281,7 +295,7 @@ internal class CaptureRuntime(
         val frame = session?.frame
         session = null
         overlay.close()
-        if (frame != null && frame !== savingFrame) images.remove(frame.image)
+        if (frame != null && frame !== savingFrame && frame !== failedSave?.frame) images.remove(frame.image)
         if (restore) ball?.port?.restore(aboveOverlay = false)
     }
 
@@ -305,6 +319,9 @@ internal class CaptureRuntime(
 
     private fun publish(value: CaptureSession) {
         session = value
+        if (!value.saving && failedSave?.frame === value.frame) {
+            failedSave = value.takeIf { it.draft != null }
+        }
         overlay.render(value)
     }
 }
