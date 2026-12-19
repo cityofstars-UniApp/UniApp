@@ -8,6 +8,7 @@ import com.cityofstars.uniapp.shared.GistCreateResult
 import com.cityofstars.uniapp.shared.PatValidationOutcome
 import java.net.InetAddress
 import java.io.IOException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -19,9 +20,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.Call
+import okhttp3.Dns
 import okhttp3.EventListener
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
 import okhttp3.ResponseBody.Companion.asResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
@@ -153,6 +158,48 @@ class GitHubServicesTest {
         assertEquals(PatValidationOutcome.INDETERMINATE, unsafe.patValidator.validateSaved())
         assertEquals(failed(GistCreateError.UNKNOWN), unsafe.gistCreateService.create(payload))
         assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun credentialReadFailureReturnsLocalFailureWithoutSendingRequests() = runBlocking {
+        val github = GitHubServices(
+            CredentialReader { throw IOException("fixture storage failure") },
+            OkHttpClient(), server.url("/gists"), 1_000, 1_000, 1_000,
+        )
+
+        assertEquals(failed(GistCreateError.UNKNOWN), github.gistCreateService.create(payload))
+        assertEquals(PatValidationOutcome.INDETERMINATE, github.patValidator.validateSaved())
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun productionFactoryUsesTheFixedHttpsGistsEndpointForBothOperations() = runBlocking {
+        val intercepted = mutableListOf<Pair<String, String>>()
+        val client = OkHttpClient.Builder()
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> =
+                    throw UnknownHostException("Outbound DNS is disabled in this test")
+            })
+            .addInterceptor { chain ->
+                val request = chain.request()
+                intercepted.add(request.method to request.url.toString())
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(if (request.method == "GET") 200 else 201)
+                    .message("Offline stub")
+                    .body("".toResponseBody())
+                    .build()
+            }
+            .build()
+        val github = GitHubServices.create(CredentialReader { fakePat }, client)
+
+        assertEquals(PatValidationOutcome.VALID, github.patValidator.validateSaved())
+        assertEquals(GistCreateResult.Created, github.gistCreateService.create(payload))
+        assertEquals(
+            listOf("GET" to "https://api.github.com/gists", "POST" to "https://api.github.com/gists"),
+            intercepted,
+        )
     }
 
     @Test

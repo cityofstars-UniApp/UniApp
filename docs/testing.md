@@ -15,7 +15,7 @@ Local results are under `android/<module>/build/reports/tests/testDebugUnitTest/
 
 The Capture JVM and Robolectric suites cover crop geometry, Room persistence and rollback, pending and trash transitions, file cleanup, and the record screens. The host Robolectric suite covers retention settings and the merged app manifest's backup and permission behavior.
 
-The GitHub adapter suite uses a loopback MockWebServer and fake credentials to check request counts, protocol, result mapping and cancellation. The host JVM and Robolectric tests cover save ordering, stale validation, and the masked Settings UI. The credential store tests exercise status and persistence behavior using ordinary preferences. Android Keystore and encrypted storage require separate device verification.
+The GitHub adapter suite uses a loopback MockWebServer and fake credentials to check request counts, protocol, result mapping and cancellation. An interceptor supplies offline responses for the production endpoint test. The host JVM and Robolectric tests cover save ordering, asynchronous status updates, storage failures, stale validation, and the masked Settings UI. The credential store unit tests exercise status and persistence behavior using ordinary preferences.
 
 ## Device tests
 
@@ -26,6 +26,8 @@ The GitHub adapter suite uses a loopback MockWebServer and fake credentials to c
 ```
 
 AndroidJUnitRunner runs the same navigation cases on Android. They verify Sample followed by Capture in the production assembly, Sample return via the page button or system Back, the Capture control route, and guidance with no actions for an empty assembly.
+
+The [encrypted credential factory test](../android/core-credentials/src/androidTest/java/com/cityofstars/uniapp/credentials/EncryptedCredentialStoreTest.kt) uses the library instrumentation APK and a fake token to check the Android Keystore key, encrypted preferences file and round trip. With only the intended emulator online or its serial selected via `ANDROID_SERIAL`, run `.\gradlew.bat :core-credentials:connectedDebugAndroidTest` from the repository root. The test covers the backing filename used by the backup exclusions. Device-transfer behavior is a separate check.
 
 ## Manual acceptance
 

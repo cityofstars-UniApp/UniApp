@@ -18,6 +18,7 @@ compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 activity-compose = "androidx.activity:activity-compose:1.10.1"
 navigation-compose = "androidx.navigation:navigation-compose:2.8.9"
 lifecycle-runtime-compose = "androidx.lifecycle:lifecycle-runtime-compose:2.8.7"
+lifecycle-common = "androidx.lifecycle:lifecycle-common:2.8.7"
 coroutines-core = "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3"
 coroutines-test = "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3"
 mlkit-text-recognition = "com.google.mlkit:text-recognition:16.0.0"

@@ -108,12 +108,18 @@ private class GitHubAdapter(
 
     override suspend fun create(request: GistCreateRequest): GistCreateResult {
         currentCoroutineContext().ensureActive()
+        val pat = try {
+            savedPat()
+        } catch (_: IOException) {
+            currentCoroutineContext().ensureActive()
+            return GistCreateResult.Failed(GistCreateError.UNKNOWN)
+        }
+        if (pat == null) return GistCreateResult.Failed(GistCreateError.NO_CREDENTIALS)
+        if (!pat.isHeaderSafe() || request.files.isEmpty() || request.files.keys.any(String::isBlank)) {
+            currentCoroutineContext().ensureActive()
+            return GistCreateResult.Failed(GistCreateError.UNKNOWN)
+        }
         val code = try {
-            val pat = savedPat() ?: return GistCreateResult.Failed(GistCreateError.NO_CREDENTIALS)
-            if (!pat.isHeaderSafe() || request.files.isEmpty() || request.files.keys.any(String::isBlank)) {
-                currentCoroutineContext().ensureActive()
-                return GistCreateResult.Failed(GistCreateError.UNKNOWN)
-            }
             val httpRequest = githubRequest(pat).post(GistRequestBody(request)).build()
             createClient.newCall(httpRequest).awaitStatus(drainBody = true)
         } catch (_: IOException) {
