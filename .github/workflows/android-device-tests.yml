@@ -1,0 +1,51 @@
+name: Android device tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  connected:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+
+      - name: Enable KVM for the runner user
+        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+
+      - name: Run connected tests on the canonical emulator
+        timeout-minutes: 38
+        shell: pwsh
+        run: |
+          $env:JAVA_HOME = $env:JAVA_HOME_17_X64
+          ./scripts/test-android-device.ps1 -InstallSdk
+
+      - name: Stop emulator if the test step timed out
+        if: always()
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          if adb -s emulator-5554 get-state >/dev/null 2>&1; then
+            mkdir -p build/device-tests
+            timeout 20s adb -s emulator-5554 logcat -d -v threadtime > build/device-tests/logcat-timeout.txt || true
+            timeout 20s adb -s emulator-5554 pull /sdcard/Download/uniapp-device-failures build/device-tests/ || true
+            timeout 15s adb -s emulator-5554 emu kill
+          fi
+
+      - name: Upload device test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-device-tests-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            build/device-tests/
+            android/composeApp/build/reports/androidTests/connected/
+            android/composeApp/build/outputs/androidTest-results/connected/
+            android/core-credentials/build/reports/androidTests/connected/
+            android/core-credentials/build/outputs/androidTest-results/connected/
