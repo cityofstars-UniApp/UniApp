@@ -13,6 +13,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import androidx.room.Room
+import com.cityofstars.uniapp.capture.push.PushService
 import com.cityofstars.uniapp.capture.records.FileScreenshotStore
 import com.cityofstars.uniapp.capture.records.RecordDatabase
 import com.cityofstars.uniapp.capture.records.RecordException
@@ -20,6 +21,7 @@ import com.cityofstars.uniapp.capture.records.RecordRepository
 import com.cityofstars.uniapp.capture.records.RecordsScreen
 import com.cityofstars.uniapp.capture.records.RecordDetailScreen
 import com.cityofstars.uniapp.capture.records.TrashScreen
+import com.cityofstars.uniapp.shared.GistCreateService
 import com.cityofstars.uniapp.shared.SubAppEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +31,12 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-class Capture(context: Context, private val retentionDays: Flow<Int>) {
+class Capture(
+    context: Context,
+    private val retentionDays: Flow<Int>,
+    gistCreateService: GistCreateService,
+    isNetworkAvailable: () -> Boolean,
+) {
     private val appContext = context.applicationContext
     private val serviceIntent = Intent(appContext, FloatingBallService::class.java)
     private val floatingMode = FloatingMode(
@@ -41,6 +48,7 @@ class Capture(context: Context, private val retentionDays: Flow<Int>) {
     private val database = Room.databaseBuilder(appContext, RecordDatabase::class.java, "capture-records.db").build()
     private val screenshots = FileScreenshotStore(appContext.filesDir, appContext.resources.displayMetrics.density)
     private val records = RecordRepository(database, screenshots)
+    private val push = PushService(records, gistCreateService, isNetworkAvailable)
     private val captureScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val images = TemporaryCaptureImages(appContext.cacheDir, captureScope)
     private val runtime: CaptureRuntime by lazy {
@@ -99,7 +107,7 @@ class Capture(context: Context, private val retentionDays: Flow<Int>) {
             CaptureScreen(floatingMode, pendingCount, onBack, { navigate(listRoute) }, onSettings)
         }
         graph.composable(listRoute) {
-            RecordsScreen(records, screenshots, onBack, { navigate(trashRoute) }) { id ->
+            RecordsScreen(records, screenshots, push, onBack, { navigate(trashRoute) }) { id ->
                 navigate("$detailRoute/$id")
             }
         }

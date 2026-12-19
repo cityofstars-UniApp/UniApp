@@ -1,6 +1,8 @@
 package com.cityofstars.uniapp
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -11,7 +13,6 @@ import com.cityofstars.uniapp.credentials.CredentialStore
 import com.cityofstars.uniapp.credentials.RestrictedCredentialAccess
 import com.cityofstars.uniapp.github.GitHubServices
 import com.cityofstars.uniapp.sample.Sample
-import com.cityofstars.uniapp.shared.GistCreateService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,7 +21,6 @@ import okhttp3.OkHttpClient
 internal class AppAssembly(
     val apps: List<SubApp>,
     val installHostRoutes: (NavGraphBuilder, () -> Unit) -> Unit,
-    val gistCreateService: GistCreateService,
 )
 
 private const val SETTINGS = "settings"
@@ -32,7 +32,13 @@ internal fun initializeAssembly(context: Context): AppAssembly {
     val credentials = CredentialStore.create(context)
     val github = GitHubServices.create(credentials.asReader(), OkHttpClient())
     val patSaveFlow = PatSaveFlow(credentials, github.patValidator)
-    val capture = Capture(context, settings.retentionDays)
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    val capture = Capture(context, settings.retentionDays, github.gistCreateService) {
+        connectivity.activeNetwork?.let { network ->
+            connectivity.getNetworkCapabilities(network)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } == true
+    }
     capture.bindServices()
     capture.startMaintenance(scope)
     return AppAssembly(
@@ -48,6 +54,5 @@ internal fun initializeAssembly(context: Context): AppAssembly {
         installHostRoutes = { graph, back ->
             graph.composable(SETTINGS) { SettingsScreen(settings, credentials, patSaveFlow, back) }
         },
-        gistCreateService = github.gistCreateService,
     )
 }

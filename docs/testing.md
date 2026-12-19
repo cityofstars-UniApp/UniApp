@@ -5,7 +5,7 @@ Start with the [build setup](development.md). Run these checks from the reposito
 ## Local tests
 
 ```powershell
-.\gradlew.bat :shared:testDebugUnitTest :composeApp:testDebugUnitTest :feature-capture:testDebugUnitTest :core-credentials:testDebugUnitTest :integration-github:testDebugUnitTest
+.\gradlew.bat :shared:testDebugUnitTest :composeApp:testDebugUnitTest :feature-sample:testDebugUnitTest :feature-capture:testDebugUnitTest :core-credentials:testDebugUnitTest :integration-github:testDebugUnitTest
 .\gradlew.bat :composeApp:lintDebug :feature-sample:lintDebug :feature-capture:lintDebug :shared:lintDebug :core-credentials:lintDebug :integration-github:lintDebug
 ```
 
@@ -14,6 +14,12 @@ The [registry suite](../android/shared/src/test/java/com/cityofstars/uniapp/shar
 Local results are under `android/<module>/build/reports/tests/testDebugUnitTest/index.html`. Check `android/<module>/build/reports/lint-results-debug.html` for lint findings.
 
 The Capture JVM and Robolectric suites cover crop geometry, Room persistence and rollback, pending and trash transitions, file cleanup, and the record screens. The host Robolectric suite covers retention settings and the merged app manifest's backup and permission behavior.
+
+Run the Capture push tests to verify the payload, batch outcomes, pending-list controls and feedback, and the call through the real GitHub adapter. The combination test uses fake credentials and an interceptor that checks the fixed production URL before sending the request to a loopback MockWebServer.
+
+```powershell
+.\gradlew.bat :feature-capture:testDebugUnitTest --tests '*PushServiceTest' --tests '*PushGitHubIntegrationTest' --tests '*RecordScreensTest'
+```
 
 The GitHub adapter suite uses a loopback MockWebServer and fake credentials to check request counts, protocol, result mapping and cancellation. An interceptor supplies offline responses for the production endpoint test. The host JVM and Robolectric tests cover save ordering, asynchronous status updates, storage failures, stale validation, and the masked Settings UI. The credential store unit tests exercise status and persistence behavior using ordinary preferences.
 

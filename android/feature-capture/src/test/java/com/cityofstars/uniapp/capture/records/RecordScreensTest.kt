@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
@@ -18,7 +19,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
+import com.cityofstars.uniapp.capture.push.PushService
+import com.cityofstars.uniapp.shared.GistCreateError
+import com.cityofstars.uniapp.shared.GistCreateResult
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -56,9 +61,11 @@ class RecordScreensTest {
     fun pendingListMarksRecordsAndDismissesTheFullImageByTappingIt() {
         screenshots.preview = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
         runBlocking { records.create(input("A pending sentence", 1)) }
-        compose.setContent { RecordsScreen(records, screenshots, {}, {}, {}) }
+        val push = PushService(records, { error("Unexpected create") }, { true })
+        compose.setContent { RecordsScreen(records, screenshots, push, {}, {}, {}) }
 
         awaitText("A pending sentence")
+        compose.onNodeWithText("Push").assertIsNotEnabled()
         compose.onNodeWithText("com.example.reader", substring = true).assertIsDisplayed()
         compose.onNodeWithText("View image").performClick()
         val imageDescription = "Full screenshot. Tap to close."
@@ -70,9 +77,10 @@ class RecordScreensTest {
         compose.onNodeWithContentDescription(imageDescription).assertDoesNotExist()
         compose.onNodeWithText("Select all").performClick()
         awaitText("Marked: 1")
+        compose.onNodeWithText("Push").assertIsEnabled()
         compose.onNodeWithText("Clear all").performClick()
         awaitText("Marked: 0")
-        compose.onNodeWithText("Push").assertDoesNotExist()
+        compose.onNodeWithText("Push").assertIsNotEnabled()
     }
 
     @Test
@@ -82,7 +90,8 @@ class RecordScreensTest {
             records.create(input("Selected sentence", 2))
         }
         var openedId: String? = null
-        compose.setContent { RecordsScreen(records, screenshots, {}, {}, { openedId = it }) }
+        val push = PushService(records, { error("Unexpected create") }, { true })
+        compose.setContent { RecordsScreen(records, screenshots, push, {}, {}, { openedId = it }) }
         awaitText("Selected sentence")
 
         val checkbox = compose.onNodeWithContentDescription("Mark Selected sentence for push")
@@ -95,6 +104,111 @@ class RecordScreensTest {
 
         compose.onNodeWithText("Selected sentence").performClick()
         compose.runOnIdle { assertEquals(record.id, openedId) }
+    }
+
+    @Test
+    fun pushStaysEnabledOfflineAndWithoutCredentialsAndShowsActionableFeedback() {
+        runBlocking {
+            val record = records.create(input("Ready to push", 1))
+            records.markForPush(record.id, true)
+        }
+        var online = false
+        var error = GistCreateError.NO_CREDENTIALS
+        var requests = 0
+        val push = PushService(records, {
+            requests++
+            GistCreateResult.Failed(error)
+        }, { online })
+        compose.setContent { RecordsScreen(records, screenshots, push, {}, {}, {}) }
+        awaitText("Marked: 1")
+        val button = compose.onNodeWithText("Push")
+        button.assertIsEnabled().performClick()
+        awaitText("Could not reach GitHub. Check your connection and try again.")
+        compose.runOnIdle {
+            assertEquals(0, requests)
+            online = true
+        }
+        val messages = mapOf(
+            GistCreateError.NO_CREDENTIALS to "Add or update a GitHub token with Gist permission in Settings, then try again.",
+            GistCreateError.RATE_LIMIT to "GitHub rate limit reached. Wait a while and try again.",
+            GistCreateError.UNKNOWN to "Could not create a Gist. Try again.",
+        )
+        messages.entries.forEachIndexed { index, (failure, message) ->
+            compose.runOnIdle { error = failure }
+            button.assertIsEnabled().performClick()
+            awaitText(message)
+            compose.runOnIdle { assertEquals(index + 1, requests) }
+        }
+        assertEquals(1, runBlocking { records.listMarkedForPush().size })
+    }
+
+    @Test
+    fun pushDisablesActionsThroughFlowUpdatesAndShowsTheFirstCleanupFailure() {
+        val second = runBlocking {
+            records.create(input("First sentence", 1))
+            records.create(input("Second sentence", 2)).also { records.setAllMarked(true) }
+        }
+        val createResult = CompletableDeferred<GistCreateResult>()
+        val finishDelete = CompletableDeferred<Unit>()
+        val store = object : RecordStore by records {
+            override suspend fun deleteAfterPush(id: String) {
+                if (id == second.id) {
+                    finishDelete.await()
+                    throw RecordException(RecordErrorCode.E1004)
+                }
+                records.deleteAfterPush(id)
+            }
+        }
+        val push = PushService(store, { createResult.await() }, { true })
+        compose.setContent { RecordsScreen(records, screenshots, push, {}, {}, {}) }
+        awaitText("Marked: 2")
+        compose.onNodeWithText("Push").performClick()
+        compose.onNodeWithText("Trash").assertIsNotEnabled()
+        createResult.complete(GistCreateResult.Created)
+        awaitText("Marked: 1")
+        compose.onNodeWithText("First sentence").assertDoesNotExist()
+        val buttons = listOf("Second sentence", "View image", "Clear all", "Trash", "Push")
+        val checkbox = compose.onNodeWithContentDescription("Mark Second sentence for push")
+        buttons.forEach { compose.onNodeWithText(it).assertIsNotEnabled() }
+        checkbox.assertIsNotEnabled()
+        finishDelete.complete(Unit)
+        awaitText("Gist created, but some local records could not be removed. Retrying can send them again.")
+        buttons.forEach { compose.onNodeWithText(it).assertIsEnabled() }
+        checkbox.assertIsEnabled()
+    }
+
+    @Test
+    fun successfulPushReportsCountAndRemovesRecords() {
+        runBlocking {
+            records.create(input("First sentence", 1))
+            records.create(input("Second sentence", 2))
+            records.setAllMarked(true)
+        }
+        val push = PushService(records, { GistCreateResult.Created }, { true })
+        compose.setContent { RecordsScreen(records, screenshots, push, {}, {}, {}) }
+        awaitText("Marked: 2")
+        compose.onNodeWithText("Push").performClick()
+        awaitText("Pushed 2 sentences.")
+        awaitText("No pending sentences")
+        compose.onNodeWithText("Push").assertDoesNotExist()
+    }
+
+    @Test
+    fun emptySnapshotAfterTheDisplayedListChangesDoesNotShowFeedback() {
+        runBlocking {
+            records.create(input("Displayed sentence", 1))
+            records.setAllMarked(true)
+        }
+        val store = object : RecordStore by records {
+            override suspend fun listMarkedForPush(): List<Record> = emptyList()
+        }
+        val push = PushService(store, { error("Unexpected create") }, { true })
+        compose.setContent { RecordsScreen(records, screenshots, push, {}, {}, {}) }
+        awaitText("Marked: 1")
+        compose.onNodeWithText("Push").performClick().assertIsEnabled()
+        compose.onNodeWithText("Displayed sentence").assertIsDisplayed()
+        compose.onNodeWithText("Pushed", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("try again", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
     @Test
