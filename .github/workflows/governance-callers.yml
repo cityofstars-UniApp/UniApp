@@ -1,10 +1,7 @@
 name: Governance callers
 
 on:
-  pull_request:
-    paths:
-      - .github/workflows/issue-policy.yml
-      - .github/workflows/issue-lifecycle.yml
+  workflow_call:
 
 permissions:
   contents: read
@@ -15,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
       - name: Set up Node.js

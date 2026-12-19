@@ -1,0 +1,37 @@
+name: CI All
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  governance-callers:
+    uses: ./.github/workflows/governance-callers.yml
+
+  all-checks-passed:
+    name: all checks passed
+    needs: [ci, governance-callers]
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every workflow to succeed
+        shell: pwsh
+        env:
+          RESULTS: ${{ join(needs.*.result, ',') }}
+        run: |
+          if (($env:RESULTS -split ',') -ne 'success') {
+            throw "CI results: $env:RESULTS"
+          }
