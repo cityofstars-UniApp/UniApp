@@ -5,6 +5,27 @@ param(
     [switch]$CreateOnly
 )
 
+function Assert-CaptureDeviceResults([string]$ResultDirectory) {
+    if (!(Test-Path -LiteralPath $ResultDirectory -PathType Container)) {
+        throw "Missing connected test results at $ResultDirectory."
+    }
+    $testCases = foreach ($report in Get-ChildItem -LiteralPath $ResultDirectory -Filter 'TEST-*.xml' -File) {
+        [xml]$result = Get-Content -LiteralPath $report.FullName -Raw
+        $result.SelectNodes('/testsuite/testcase[@classname="com.cityofstars.uniapp.CaptureDeviceTest"]')
+    }
+    foreach ($method in 'savesNativeTextAndReopensItsScreenshot', 'savesManualRegionOcrAndReopensItsScreenshot') {
+        $methodResults = @($testCases | Where-Object { $_.GetAttribute('name') -ceq $method })
+        if ($methodResults.Count -ne 1) {
+            throw "Expected one connected result for CaptureDeviceTest.$method, found $($methodResults.Count) in $ResultDirectory."
+        }
+        $outcome = $methodResults[0].SelectSingleNode('skipped | failure | error')
+        if ($null -ne $outcome) {
+            throw "CaptureDeviceTest.$method did not pass (JUnit $($outcome.LocalName)). See $ResultDirectory."
+        }
+        Write-Host "Verified CaptureDeviceTest.$method passed."
+    }
+}
+
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $deviceProfile = Import-PowerShellDataFile "$PSScriptRoot/android-device-profile.psd1"
@@ -101,7 +122,14 @@ try {
     $tasks = @(':composeApp:connectedDebugAndroidTest', ':core-credentials:connectedDebugAndroidTest')
     $arguments = @('--console=plain', '--no-daemon', '--continue',
         '-Pandroid.testInstrumentationRunnerArguments.captureDevice=true') + $tasks
+    $captureResults = "$root/android/composeApp/build/outputs/androidTest-results/connected/debug"
+    # Only a report from this run can prove the tests executed.
+    if (Test-Path -LiteralPath $captureResults -PathType Container) {
+        Get-ChildItem -LiteralPath $captureResults -Filter 'TEST-*.xml' -File |
+            ForEach-Object { Remove-Item -LiteralPath $_.FullName }
+    }
     if ($IsWindows) { & .\gradlew.bat @arguments } else { & bash ./gradlew @arguments }
+    Assert-CaptureDeviceResults $captureResults
 } finally {
     try {
         if ($null -ne $process) {
