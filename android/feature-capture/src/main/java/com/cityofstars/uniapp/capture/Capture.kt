@@ -4,13 +4,29 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.util.Log
 import android.view.accessibility.AccessibilityManager
 import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavType
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
+import androidx.room.Room
+import com.cityofstars.uniapp.capture.records.FileScreenshotStore
+import com.cityofstars.uniapp.capture.records.RecordDatabase
+import com.cityofstars.uniapp.capture.records.RecordException
+import com.cityofstars.uniapp.capture.records.RecordRepository
+import com.cityofstars.uniapp.capture.records.RecordsScreen
+import com.cityofstars.uniapp.capture.records.RecordDetailScreen
+import com.cityofstars.uniapp.capture.records.TrashScreen
 import com.cityofstars.uniapp.shared.SubAppEntry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
-class Capture(context: Context) {
+class Capture(context: Context, private val retentionDays: Flow<Int>) {
     private val appContext = context.applicationContext
     private val serviceIntent = Intent(appContext, FloatingBallService::class.java)
     private val floatingMode = FloatingMode(
@@ -19,13 +35,55 @@ class Capture(context: Context) {
         stopService = { appContext.stopService(serviceIntent) },
     )
     val entry = SubAppEntry(id = "capture", displayName = "Capture", entryRoute = "capture")
+    private val database = Room.databaseBuilder(appContext, RecordDatabase::class.java, "capture-records.db").build()
+    private val screenshots = FileScreenshotStore(appContext.filesDir, appContext.resources.displayMetrics.density)
+    private val records = RecordRepository(database, screenshots)
+    val pendingCount: Flow<Int?> = records.pendingCount
+        .catch { Log.w("Capture", "Cannot read pending count", it) }
+
+    fun startMaintenance(scope: CoroutineScope) {
+        scope.launch {
+            try {
+                records.purgeExpired(retentionDays.first())
+            } catch (failure: RecordException) {
+                Log.w("Capture", "Cannot purge expired trash", failure)
+            }
+            try {
+                records.cleanupOrphanScreenshots()
+            } catch (failure: RecordException) {
+                Log.w("Capture", "Cannot clean up screenshots", failure)
+            }
+        }
+    }
 
     fun bindServices() {
         CaptureProcess.floatingMode = floatingMode
     }
 
-    fun install(graph: NavGraphBuilder, route: String, onBack: () -> Unit) {
-        graph.composable(route) { CaptureScreen(floatingMode, onBack) }
+    fun install(
+        graph: NavGraphBuilder,
+        route: String,
+        navigate: (String) -> Unit,
+        onBack: () -> Unit,
+        onSettings: () -> Unit,
+    ) {
+        val listRoute = "$route/records"
+        val trashRoute = "$listRoute/trash"
+        val detailRoute = "$listRoute/detail"
+        graph.composable(route) {
+            CaptureScreen(floatingMode, pendingCount, onBack, { navigate(listRoute) }, onSettings)
+        }
+        graph.composable(listRoute) {
+            RecordsScreen(records, screenshots, onBack, { navigate(trashRoute) }) { id ->
+                navigate("$detailRoute/$id")
+            }
+        }
+        graph.composable("$detailRoute/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
+            RecordDetailScreen(it.arguments?.getString("id").orEmpty(), records, screenshots, onBack)
+        }
+        graph.composable(trashRoute) {
+            TrashScreen(records, retentionDays, onBack)
+        }
     }
 }
 

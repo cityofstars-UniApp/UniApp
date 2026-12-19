@@ -13,6 +13,8 @@ The [registry suite](../android/shared/src/test/java/com/cityofstars/uniapp/shar
 
 Local results are under `android/<module>/build/reports/tests/testDebugUnitTest/index.html`. Check `android/<module>/build/reports/lint-results-debug.html` for lint findings.
 
+The Capture JVM and Robolectric suites cover crop geometry, Room persistence and rollback, pending and trash transitions, file cleanup, and the record screens. The host Robolectric suite covers retention settings and the merged app manifest's backup and permission behavior.
+
 ## Device tests
 
 [Prepare a test device](development/environment.md#prepare-a-test-device). With one emulator or phone online, run the connected suite. Its report is at `android/composeApp/build/reports/androidTests/connected/debug/index.html`.

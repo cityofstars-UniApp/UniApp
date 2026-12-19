@@ -54,7 +54,11 @@ internal fun UniAppTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun HomeScreen(entries: List<SubAppEntry>, onOpen: (SubAppEntry) -> Unit) {
+internal fun HomeScreen(
+    entries: List<SubAppEntry>,
+    supportingText: @Composable (SubAppEntry) -> String?,
+    onOpen: (SubAppEntry) -> Unit,
+) {
     Scaffold { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding).padding(horizontal = 24.dp),
@@ -85,7 +89,7 @@ internal fun HomeScreen(entries: List<SubAppEntry>, onOpen: (SubAppEntry) -> Uni
                 }
             }
             items(entries, key = { it.id }) { entry ->
-                AppCard(entry.displayName) { onOpen(entry) }
+                AppCard(entry.displayName, supportingText(entry)) { onOpen(entry) }
             }
         }
     }
@@ -102,7 +106,7 @@ private fun AppIcon() {
 }
 
 @Composable
-private fun AppCard(name: String, onClick: () -> Unit) {
+private fun AppCard(name: String, supportingText: String?, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
@@ -121,6 +125,9 @@ private fun AppCard(name: String, onClick: () -> Unit) {
                     Box(Modifier.size(7.dp).background(colors.tertiary, CircleShape))
                     Text(stringResource(R.string.available), style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant)
+                }
+                supportingText?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
             Icon(painterResource(R.drawable.ic_next), contentDescription = null, tint = colors.onSurfaceVariant)

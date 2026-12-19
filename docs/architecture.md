@@ -4,10 +4,10 @@ UniApp ships a single APK. All application modules, resources and tests live in 
 
 | Module | Owns | Project dependencies |
 | --- | --- | --- |
-| [`:composeApp`](../android/composeApp/) | Application composition root, Activity, theme, home cards, empty state, assembly and navigation | `:shared`, `:feature-sample`, `:feature-capture` |
+| [`:composeApp`](../android/composeApp/) | Application composition root, Activity, theme, home cards, Settings and navigation | `:shared`, `:feature-sample`, `:feature-capture` |
 | [`:shared`](../android/shared/) | Entry metadata and registration checks | None |
 | [`:feature-sample`](../android/feature-sample/) | Public entry and installer, private screen | `:shared` |
-| [`:feature-capture`](../android/feature-capture/) | Capture control page, permission checks, floating ball and Android services | `:shared` |
+| [`:feature-capture`](../android/feature-capture/) | Capture controls, Android services, record screens, Capture Room database and private screenshots | `:shared` |
 
 ## Trace a home card
 
@@ -15,6 +15,8 @@ UniApp ships a single APK. All application modules, resources and tests live in 
 2. [MainActivity.kt](../android/composeApp/src/main/java/com/cityofstars/uniapp/MainActivity.kt) builds the [registry](../android/shared/src/main/java/com/cityofstars/uniapp/shared/SubAppRegistry.kt) before creating the navigation graph. The registry rejects blank fields, duplicate IDs, duplicate routes and the reserved home route. It has no Compose dependency.
 3. [HomeScreen.kt](../android/composeApp/src/main/java/com/cityofstars/uniapp/HomeScreen.kt) renders the registered entries or guidance for an empty list. Tapping a card navigates to the same route the host passed to the installer.
 4. [Sample.kt](../android/feature-sample/src/main/java/com/cityofstars/uniapp/sample/Sample.kt) installs the destination and owns its UI. The Back button calls the host's return callback.
+
+[Capture.kt](../android/feature-capture/src/main/java/com/cityofstars/uniapp/capture/Capture.kt) installs the Capture controls, Records, detail and Trash. Application assembly creates one Capture instance, starts trash and orphan cleanup, and supplies retention days from the host's [Settings](../android/composeApp/src/main/java/com/cityofstars/uniapp/SettingsScreen.kt). Capture exposes the pending count to the assembly, which supplies supporting text to the home card. The Capture database owns record metadata and the screenshot store owns the final crops under private `files/screenshots/`.
 
 ## Connect a feature
 

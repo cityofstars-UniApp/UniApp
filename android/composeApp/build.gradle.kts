@@ -42,6 +42,8 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.navigation.compose)
     implementation(libs.activity.compose)
+    implementation(libs.datastore.preferences)
+    implementation(libs.lifecycle.runtime.compose)
 
     for (configuration in listOf("testImplementation", "androidTestImplementation")) {
         add(configuration, platform(libs.compose.bom))

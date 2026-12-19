@@ -34,12 +34,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
 
 @Composable
-internal fun CaptureScreen(floatingMode: FloatingMode, onBack: () -> Unit) {
+internal fun CaptureScreen(
+    floatingMode: FloatingMode,
+    pendingCount: Flow<Int?>,
+    onBack: () -> Unit,
+    onRecords: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val context = LocalContext.current
     val permissions by floatingMode.permissions.collectAsStateWithLifecycle()
     val running by floatingMode.running.collectAsStateWithLifecycle()
+    val count by pendingCount.collectAsStateWithLifecycle(initialValue = null)
     var guidance by rememberSaveable { mutableStateOf<CapturePermission?>(null) }
     var settingsUnavailable by rememberSaveable { mutableStateOf(false) }
 
@@ -77,6 +85,9 @@ internal fun CaptureScreen(floatingMode: FloatingMode, onBack: () -> Unit) {
             Text(stringResource(R.string.capture_accessibility_status, permissionStatus(permissions.accessibility)))
             Text(stringResource(R.string.capture_overlay_status, permissionStatus(permissions.overlay)))
             if (settingsUnavailable) Text(stringResource(R.string.capture_settings_unavailable))
+            Button(onClick = onRecords) { Text(stringResource(R.string.capture_records)) }
+            count?.let { Text(stringResource(R.string.capture_record_count, it)) }
+            TextButton(onClick = onSettings) { Text(stringResource(R.string.capture_host_settings)) }
             Button(onClick = onBack) { Text(stringResource(R.string.capture_back)) }
         }
     }
