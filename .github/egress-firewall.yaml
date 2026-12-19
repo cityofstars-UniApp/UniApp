@@ -1,0 +1,29 @@
+# Hosts that jobs on GitHub's egress-firewall runner (runs-on: ubuntu-24.04-firewall)
+# may reach. All other hosts are blocked, apart from any that GitHub's firewall allows
+# by default. Add a host only when a workflow step needs it, name it in full (no '*'), and say what uses it.
+mode: enforce
+allow:
+  # GitHub API: Action and workflow calls, including PR context and comments.
+  - api.github.com
+  # OpenAI API: retained for direct or legacy compatibility paths. The
+  # checked-in managed catalog does not select this provider.
+  - api.openai.com
+  # Checked-in managed model providers. Allin AI and OpenCode Go can receive
+  # direct requests or requests forwarded by the Codex gateway.
+  - allincode.top
+  - opencode.ai
+  # CodeBuddy model requests. The fixed CLI uses the Tencent domestic
+  # endpoints with CODEBUDDY_INTERNET_ENVIRONMENT=internal, and can use the
+  # international endpoint otherwise.
+  - wb.tencentbuddy.com
+  - www.codebuddy.ai
+  # Bun and Node.js release downloads (oven-sh/setup-bun and actions/setup-node)
+  - release-assets.githubusercontent.com
+  # npm packages (bun install in action.yml, base-action/action.yml and
+  # test-mcp-servers.yml)
+  - registry.npmjs.org
+
+  # Ubuntu packages, including bubblewrap for the managed CLI isolation preflight.
+  - azure.archive.ubuntu.com
+  - archive.ubuntu.com
+  - security.ubuntu.com
