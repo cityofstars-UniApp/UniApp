@@ -46,6 +46,10 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
         }
         contentDescription = context.getString(R.string.capture_title)
         setOnClickListener { onClick() }
+        setOnApplyWindowInsetsListener { _, insets ->
+            constrainToDisplay()
+            insets
+        }
     }
     private var attached = false
     private var downX = 0f
@@ -64,11 +68,14 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
     }
 
     fun show(visible: Boolean) {
-        if (visible && attached) {
-            val (maxX, maxY) = dragBounds()
-            update(params.x.coerceAtMost(maxX), params.y.coerceAtMost(maxY))
-        }
+        if (visible) constrainToDisplay()
         view.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    fun constrainToDisplay() {
+        if (!attached) return
+        val (maxX, maxY) = dragBounds()
+        update(params.x.coerceAtMost(maxX), params.y.coerceAtMost(maxY))
     }
 
     fun detach() {

@@ -5,10 +5,13 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Looper
 import android.os.PowerManager
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,15 +29,19 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowToast
 import org.robolectric.shadows.ShadowWindowManagerImpl
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class FloatingBallServiceTest {
     private lateinit var controller: ServiceController<FloatingBallService>
+    private var serviceDestroyed = false
     private var originalMode: FloatingMode? = null
     private var permissions = CapturePermissions(accessibility = true, overlay = true)
-    private val mode = FloatingMode({ permissions }, {}, {})
+    private var stopCalls = 0
+    private val mode = FloatingMode({ permissions }, {}, { stopCalls++ })
     private val app get() = RuntimeEnvironment.getApplication()
     private val service get() = controller.get()
     private val windows: List<View>
@@ -51,7 +58,7 @@ class FloatingBallServiceTest {
     @After
     fun tearDown() {
         try {
-            controller.destroy()
+            if (!serviceDestroyed) controller.destroy()
         } finally {
             CaptureProcess.floatingMode = originalMode
         }
@@ -117,31 +124,112 @@ class FloatingBallServiceTest {
     }
 
     @Test
+    fun destroyClearsRunningStateWindowNotificationAndReceiver() {
+        assertEquals(Service.START_STICKY, service.onStartCommand(null, 0, 1))
+        val notificationId = shadowOf(service).lastForegroundNotificationId
+        val manager = app.getSystemService(NotificationManager::class.java)
+        assertTrue(manager.activeNotifications.any { it.id == notificationId })
+        assertTrue(mode.running.value)
+        assertEquals(1, windows.size)
+
+        controller.destroy()
+        serviceDestroyed = true
+
+        assertFalse(mode.running.value)
+        assertTrue(windows.isEmpty())
+        assertTrue(shadowOf(service).isForegroundStopped)
+        assertTrue(manager.activeNotifications.none { it.id == notificationId })
+        assertNoScreenReceiver()
+    }
+
+    @Test
+    fun accessibilityUnbindRequestsStopOnlyWhenPermissionIsRevoked() {
+        assertEquals(Service.START_STICKY, service.onStartCommand(null, 0, 1))
+        val accessibility = Robolectric.buildService(CaptureAccessibilityService::class.java).create()
+        try {
+            accessibility.get().onUnbind(Intent())
+            assertEquals(0, stopCalls)
+            permissions = permissions.copy(accessibility = false)
+            accessibility.get().onUnbind(Intent())
+            assertEquals(permissions, mode.permissions.value)
+            assertEquals(1, stopCalls)
+        } finally {
+            accessibility.destroy()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-port-mdpi")
+    fun configurationChangeKeepsTheBallInTheUsableDisplay() {
+        assertEquals(Service.START_STICKY, service.onStartCommand(null, 0, 1))
+        val ball = windows.single()
+        val params = ball.layoutParams as WindowManager.LayoutParams
+        val portraitY = usableDragBounds(ball).second
+        drag(ball, x = 0f, deltaY = portraitY.toFloat())
+        assertEquals(portraitY, params.y)
+
+        val windowManager = ball.context.getSystemService(WindowManager::class.java)
+        val portraitBounds = Rect(windowManager.currentWindowMetrics.bounds)
+        // The overlay has its own window context. Update its bounds as the framework would on rotation.
+        val windowConfig = ReflectionHelpers.getField<Any>(ball.resources.configuration, "windowConfiguration")
+        fun setBounds(bounds: Rect) {
+            ReflectionHelpers.callInstanceMethod<Unit>(
+                windowConfig, "setBounds", ClassParameter.from(Rect::class.java, bounds),
+            )
+        }
+        try {
+            setBounds(Rect(0, 0, portraitBounds.height(), portraitBounds.width()))
+            service.onConfigurationChanged(Configuration(app.resources.configuration).apply {
+                orientation = Configuration.ORIENTATION_LANDSCAPE
+            })
+
+            val landscapeY = usableDragBounds(ball).second
+            assertTrue(landscapeY < portraitY)
+            assertEquals(landscapeY, params.y)
+            assertEquals(View.VISIBLE, ball.visibility)
+        } finally {
+            setBounds(portraitBounds)
+        }
+    }
+
+    @Test
     fun dragSnapsToEitherEdgeWithoutTriggeringCapture() {
         assertEquals(Service.START_STICKY, service.onStartCommand(null, 0, 1))
         val ball = windows.single()
         val params = ball.layoutParams as WindowManager.LayoutParams
-        drag(ball, 25f, 10_000f)
-        assertTrue(params.x > 0)
-        drag(ball, params.x.toFloat(), 0f)
+        val rightEdge = usableDragBounds(ball).first
+        assertTrue(rightEdge > 0)
+        val rightRelease = (rightEdge * .6f).roundToInt()
+        val leftRelease = (rightEdge * .4f).roundToInt()
+        drag(ball, x = rightRelease.toFloat(), afterMove = { assertEquals(rightRelease, params.x) })
+        assertEquals(rightEdge, params.x)
+        drag(ball, x = (leftRelease - rightEdge).toFloat(), afterMove = { assertEquals(leftRelease, params.x) })
         assertEquals(0, params.x)
         assertEquals(0, ShadowToast.shownToastCount())
     }
 
-    private fun drag(view: View, startX: Float, endX: Float) {
-        val points = listOf(
-            MotionEvent.ACTION_DOWN to startX,
-            MotionEvent.ACTION_MOVE to endX,
-            MotionEvent.ACTION_UP to endX,
-        )
-        for ((action, x) in points) {
-            val event = MotionEvent.obtain(0, 0, action, x, 220f, 0)
+    private fun drag(view: View, x: Float, deltaY: Float = 0f, afterMove: () -> Unit = {}) {
+        fun dispatch(action: Int, dx: Float, dy: Float) {
+            val event = MotionEvent.obtain(0, 0, action, 25f + dx, 220f + dy, 0)
             try {
                 view.dispatchTouchEvent(event)
             } finally {
                 event.recycle()
             }
         }
+        dispatch(MotionEvent.ACTION_DOWN, 0f, 0f)
+        dispatch(MotionEvent.ACTION_MOVE, x, deltaY)
+        afterMove()
+        dispatch(MotionEvent.ACTION_UP, x, deltaY)
+    }
+
+    private fun usableDragBounds(ball: View): Pair<Int, Int> {
+        val metrics = ball.context.getSystemService(WindowManager::class.java).currentWindowMetrics
+        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+        )
+        return (metrics.bounds.width() - insets.left - insets.right - ball.layoutParams.width) to
+            (metrics.bounds.height() - insets.top - insets.bottom - ball.layoutParams.height)
     }
 
     private fun assertNoScreenReceiver() {

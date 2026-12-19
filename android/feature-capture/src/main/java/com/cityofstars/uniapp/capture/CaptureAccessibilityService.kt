@@ -1,6 +1,7 @@
 package com.cityofstars.uniapp.capture
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 
 class CaptureAccessibilityService : AccessibilityService() {
@@ -12,6 +13,11 @@ class CaptureAccessibilityService : AccessibilityService() {
             return
         }
         floatingMode.refresh()
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        CaptureProcess.floatingMode?.refresh()
+        return super.onUnbind(intent)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
