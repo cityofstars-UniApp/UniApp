@@ -19,6 +19,7 @@ internal interface CaptureSource {
 }
 
 internal interface CaptureBall {
+    fun renderState(state: BallState)
     suspend fun hideForCapture()
     fun restore(aboveOverlay: Boolean)
 }
@@ -87,16 +88,19 @@ internal class CaptureRuntime(
     }
 
     fun connectBall(port: CaptureBall): Any {
-        val replaced = ball != null
+        val previous = ball
+        previous?.port?.renderState(BallState.READY)
         val connection = Connection(port)
         ball = connection
-        if (replaced) endSession()
+        if (previous != null) endSession() else port.renderState(BallState.READY)
         return connection.token
     }
 
     fun disconnectBall(token: Any) {
-        if (ball?.token !== token) return
+        val floating = ball ?: return
+        if (floating.token !== token) return
         ball = null
+        floating.port.renderState(BallState.READY)
         endSession()
     }
 
@@ -169,7 +173,10 @@ internal class CaptureRuntime(
                     CaptureSession(frame)
                 }
                 overlay.render(replacement)
-                if (ball === floating) floating.port.restore(aboveOverlay = true)
+                if (ball === floating) {
+                    floating.port.renderState(replacement.mode)
+                    floating.port.restore(aboveOverlay = true)
+                }
                 session = replacement
                 candidate = null
                 if (old != null && old.frame === failedSave?.frame) failedSave = null
@@ -294,6 +301,7 @@ internal class CaptureRuntime(
         operation = null
         val frame = session?.frame
         session = null
+        ball?.port?.renderState(BallState.READY)
         overlay.close()
         if (frame != null && frame !== savingFrame && frame !== failedSave?.frame) images.remove(frame.image)
         if (restore) ball?.port?.restore(aboveOverlay = false)
@@ -307,7 +315,10 @@ internal class CaptureRuntime(
         try {
             if (old == null) overlay.close() else overlay.render(old)
         } finally {
-            if (ball === floating) floating.port.restore(aboveOverlay = old != null)
+            if (ball === floating) {
+                floating.port.renderState(old?.mode ?: BallState.READY)
+                floating.port.restore(aboveOverlay = old != null)
+            }
         }
         notice(CaptureNotice.CAPTURE_FAILED)
     }
@@ -318,7 +329,9 @@ internal class CaptureRuntime(
     }
 
     private fun publish(value: CaptureSession) {
+        val previousMode = session?.mode
         session = value
+        if (previousMode != value.mode) ball?.port?.renderState(value.mode)
         if (!value.saving && failedSave?.frame === value.frame) {
             failedSave = value.takeIf { it.draft != null }
         }

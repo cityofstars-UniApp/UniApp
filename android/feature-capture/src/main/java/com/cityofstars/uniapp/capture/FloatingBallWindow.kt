@@ -2,7 +2,6 @@ package com.cityofstars.uniapp.capture
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
@@ -37,13 +36,14 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
         y = dp(200)
     }
     private val touchSlop = ViewConfiguration.get(windowContext).scaledTouchSlop
+    private val ballBackground = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(BallState.READY.color)
+    }
     private val view = ImageView(windowContext).apply {
         setImageResource(R.drawable.ic_capture)
         scaleType = ImageView.ScaleType.CENTER
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.argb(196, 25, 77, 93))
-        }
+        background = ballBackground
         contentDescription = context.getString(R.string.capture_title)
         setOnClickListener { onClick() }
         setOnApplyWindowInsetsListener { _, insets ->
@@ -57,6 +57,11 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
     private var startX = 0
     private var startY = 0
     private var dragging = false
+
+    fun renderState(state: BallState) {
+        val color = state.color
+        if (ballBackground.color?.defaultColor != color) ballBackground.setColor(color)
+    }
 
     @SuppressLint("ClickableViewAccessibility") // Taps call performClick; the same action is exposed to accessibility.
     fun attach(visible: Boolean) {

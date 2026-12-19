@@ -106,7 +106,12 @@ class CaptureOverlayWindowTest {
             override suspend fun nativeText() =
                 NativeText("source.app", listOf(NativeNode("TextView", "user said Native words", nativeBounds)))
         })
+        val colors = mutableListOf<Int>()
         val token = runtime.connectBall(object : CaptureBall {
+            override fun renderState(state: BallState) {
+                colors += state.color
+            }
+
             override suspend fun hideForCapture() = Unit
             override fun restore(aboveOverlay: Boolean) = Unit
         })
@@ -150,11 +155,14 @@ class CaptureOverlayWindowTest {
             assertEquals(ocrBounds, saved.cropBounds)
             assertEquals("frame-2", saved.frameImage.path)
             assertTrue(shadow.views.isEmpty())
+            assertEquals(0xC4194D5D.toInt(), colors.last())
 
             runtime.ballClick(token)
             runCurrent()
+            assertEquals(0xC41E88E5.toInt(), colors.last())
             assertTrue(button("Close").performClick())
             assertTrue(shadow.views.isEmpty())
+            assertEquals(0xC4194D5D.toInt(), colors.last())
             assertEquals(listOf("frame-1", "frame-2", "frame-3"), removed.map { it.path })
         } finally {
             runtime.close()

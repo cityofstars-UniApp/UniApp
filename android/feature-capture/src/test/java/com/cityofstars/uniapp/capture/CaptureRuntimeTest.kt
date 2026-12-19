@@ -31,6 +31,7 @@ class CaptureRuntimeTest {
     @Test fun captureRunsInOrderRejectsReentryAndSupportsEmptyNativeText() = runTest {
         val fixture = Fixture(this)
         fixture.nodes = emptyList()
+        assertEquals(listOf(BallState.READY), fixture.floating.states)
         fixture.runtime.ballClick(fixture.ballToken)
         fixture.runtime.ballClick(fixture.ballToken)
         runCurrent()
@@ -39,6 +40,8 @@ class CaptureRuntimeTest {
             fixture.events,
         )
         assertEquals(emptyList<TextBlock>(), fixture.visible?.blocks)
+        assertEquals(listOf(BallState.READY, BallState.SELECTING), fixture.floating.states)
+        assertEquals(listOf(BallState.SELECTING), fixture.floating.restoredStates)
         assertEquals(listOf(CaptureNotice.NEED_OCR), fixture.notices)
     }
 
@@ -54,6 +57,7 @@ class CaptureRuntimeTest {
         advanceTimeBy(1)
         runCurrent()
         assertEquals("ball show", fixture.events.last())
+        assertEquals(listOf(BallState.READY), fixture.floating.restoredStates)
         assertEquals(listOf(CaptureNotice.CAPTURE_FAILED), fixture.notices)
         val late = bitmap()
         checkNotNull(callback).resume(late) { late.recycle() }
@@ -113,6 +117,7 @@ class CaptureRuntimeTest {
         val frame = checkNotNull(fixture.visible).frame
         fixture.runtime.disconnectSource(fixture.sourceToken)
         assertNull(fixture.visible)
+        assertEquals(BallState.READY, fixture.floating.states.last())
         assertEquals("overlay close", fixture.events.last())
         assertEquals(listOf(frame.image), fixture.removed)
 
@@ -142,6 +147,40 @@ class CaptureRuntimeTest {
         val newImage = checkNotNull(fixture.visible).frame.image
         fixture.runtime.close()
         assertEquals(listOf(old.frame.image, newImage), fixture.removed)
+        assertEquals(BallState.READY, fixture.floating.states.last())
+    }
+
+    @Test fun failedRecaptureRestoresRubberBeforeRaisingBall() = runTest {
+        val fixture = Fixture(this)
+        fixture.capture()
+        runCurrent()
+        fixture.capture()
+        val old = fixture.visible
+        fixture.takeScreenshot = { throw IOException("test failure") }
+        fixture.runtime.recapture()
+        runCurrent()
+        assertSame(old, fixture.visible)
+        assertEquals(listOf(BallState.SELECTING, BallState.RUBBER), fixture.floating.restoredStates)
+    }
+
+    @Test fun replacingConnectionsResetsActiveBallAndIgnoresStaleClicks() = runTest {
+        val fixture = Fixture(this)
+        fixture.capture()
+        runCurrent()
+        fixture.runtime.connectSource(fixture.source())
+        assertEquals(BallState.READY, fixture.floating.states.last())
+        fixture.capture()
+        runCurrent()
+        val replacement = fixture.ball()
+        val replacementToken = fixture.runtime.connectBall(replacement)
+        fixture.capture()
+        assertEquals(BallState.READY, fixture.floating.states.last())
+        assertEquals(listOf(BallState.READY), replacement.states)
+        fixture.runtime.ballClick(replacementToken)
+        runCurrent()
+        assertEquals(BallState.SELECTING, replacement.states.last())
+        fixture.runtime.disconnectBall(replacementToken)
+        assertEquals(BallState.READY, replacement.states.last())
     }
 
     @Test fun invalidRegionAndRecognizerFailureClearBusyStateAndAllowRetry() = runTest {
@@ -155,6 +194,7 @@ class CaptureRuntimeTest {
         assertFalse(fixture.events.contains("ocr"))
         assertSame(frame, fixture.visible?.frame)
         assertEquals(BallState.RUBBER, fixture.visible?.mode)
+        assertEquals(BallState.RUBBER, fixture.floating.states.last())
         assertFalse(checkNotNull(fixture.visible).busy)
         assertEquals(CaptureNotice.EMPTY_REGION, fixture.notices.last())
         val region = CropBounds(0, 0, 20, 20)
@@ -168,10 +208,14 @@ class CaptureRuntimeTest {
         fixture.runtime.region(region)
         runCurrent()
         assertTrue(checkNotNull(fixture.visible).busy)
+        val renderedStates = fixture.floating.states.toList()
+        fixture.capture()
+        assertEquals(renderedStates, fixture.floating.states)
         fixture.ocrResult.completeExceptionally(IOException("Recognizer failure"))
         runCurrent()
         assertSame(frame, fixture.visible?.frame)
         assertEquals(BallState.RUBBER, fixture.visible?.mode)
+        assertEquals(renderedStates, fixture.floating.states)
         assertFalse(checkNotNull(fixture.visible).busy)
         assertEquals(2, fixture.notices.count { it == CaptureNotice.EMPTY_REGION })
         val words = listOf(TextBlock("Retry result", CropBounds(1, 2, 10, 20)))
@@ -210,6 +254,18 @@ class CaptureRuntimeTest {
         fixture.runtime.ballClick(fixture.ballToken)
         assertEquals(BallState.SELECTING, fixture.visible?.mode)
         assertEquals(listOf("Whole comment"), fixture.visible?.blocks?.map { it.text })
+        fixture.capture()
+        fixture.capture()
+        fixture.select()
+        fixture.runtime.edit("Same color")
+        fixture.runtime.cancelDraft()
+        assertEquals(
+            listOf(
+                BallState.READY, BallState.SELECTING, BallState.RUBBER, BallState.RESULT,
+                BallState.SELECTING, BallState.RUBBER, BallState.SELECTING,
+            ),
+            fixture.floating.states,
+        )
     }
 
     @Test fun savingGuardsAllActionsAndFailureRetainsDraftUntilSuccessfulRetry() = runTest {
@@ -235,6 +291,7 @@ class CaptureRuntimeTest {
         fixture.runtime.select(emptyList())
         assertEquals("Edited", fixture.visible?.draft?.text)
         assertEquals(BallState.SELECTING, fixture.visible?.mode)
+        assertEquals(listOf(BallState.READY, BallState.SELECTING), fixture.floating.states)
         val input = fixture.writes.single()
         assertEquals("Edited", input.sentence)
         assertEquals("source.app", input.sourcePackage)
@@ -253,6 +310,7 @@ class CaptureRuntimeTest {
         assertNull(fixture.visible)
         assertEquals(listOf(input.frameImage), fixture.removed)
         assertEquals(listOf(input, input), fixture.writes)
+        assertEquals(BallState.READY, fixture.floating.states.last())
     }
 
     @Test fun cancelDraftKeepsFrameAndForcedDisconnectDefersCleanupUntilSaveEnds() = runTest {
@@ -288,6 +346,7 @@ class CaptureRuntimeTest {
         fixture.runtime.save()
         runCurrent()
         fixture.runtime.suspendBall(fixture.ballToken)
+        assertEquals(BallState.READY, fixture.floating.states.last())
         fixture.saveResult.completeExceptionally(IOException("Storage failure"))
         runCurrent()
         assertNull(fixture.visible)
@@ -296,6 +355,7 @@ class CaptureRuntimeTest {
 
         fixture.capture()
         assertEquals(original, fixture.visible)
+        assertEquals(BallState.SELECTING, fixture.floating.restoredStates.last())
         assertEquals(1, fixture.events.count { it == "screenshot" })
         fixture.runtime.edit("Edited after reopening")
         fixture.runtime.suspendBall(fixture.ballToken)
@@ -372,7 +432,8 @@ class CaptureRuntimeTest {
             { 321 },
         )
         val sourceToken = runtime.connectSource(source())
-        val ballToken = runtime.connectBall(ball())
+        val floating = ball()
+        val ballToken = runtime.connectBall(floating)
 
         fun source() = object : CaptureSource {
             override suspend fun screenshot(): Bitmap {
@@ -387,7 +448,16 @@ class CaptureRuntimeTest {
             }
         }
 
-        fun ball() = object : CaptureBall {
+        fun ball() = TestBall()
+
+        inner class TestBall : CaptureBall {
+            val states = mutableListOf<BallState>()
+            val restoredStates = mutableListOf<BallState>()
+
+            override fun renderState(state: BallState) {
+                states += state
+            }
+
             override suspend fun hideForCapture() {
                 events.add("ball hide")
                 delay(hideDelay)
@@ -395,6 +465,7 @@ class CaptureRuntimeTest {
 
             override fun restore(aboveOverlay: Boolean) {
                 events.add("ball show")
+                restoredStates += states.last()
             }
         }
 

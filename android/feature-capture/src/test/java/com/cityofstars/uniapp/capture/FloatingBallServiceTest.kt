@@ -8,6 +8,7 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.os.PowerManager
 import android.view.MotionEvent
@@ -80,22 +81,24 @@ class FloatingBallServiceTest {
     fun connectedRuntimeHidesBallRaisesItAboveOverlayAndSuspendsOnScreenOffAndRotation() = runTest {
         val manager = app.getSystemService(WindowManager::class.java)
         val marker = View(app)
-        var session: CaptureSession? = null
+        var visibleSession: CaptureSession? = null
         var screenshots = 0
         val removed = mutableListOf<FrameImage>()
         val overlay = object : CaptureOverlay {
-            override fun render(value: CaptureSession) {
-                session = value
-                manager.addView(marker, WindowManager.LayoutParams().apply {
-                    type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                })
+            override fun render(session: CaptureSession) {
+                if (visibleSession == null) {
+                    manager.addView(marker, WindowManager.LayoutParams().apply {
+                        type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                    })
+                }
+                visibleSession = session
             }
 
             override fun hide() = Unit
 
             override fun close() {
-                if (session != null) manager.removeViewImmediate(marker)
-                session = null
+                if (visibleSession != null) manager.removeViewImmediate(marker)
+                visibleSession = null
             }
         }
         val images = object : CaptureImages {
@@ -121,18 +124,26 @@ class FloatingBallServiceTest {
         CaptureProcess.runtime = runtime
         assertEquals(Service.START_STICKY, service.onStartCommand(null, 0, 1))
         ball = windows.single()
+        assertEquals(0xC4194D5D.toInt(), ball.backgroundColor())
         assertTrue(ball.performClick())
         runCurrent()
         assertEquals(View.GONE, ball.visibility)
+        assertEquals(0xC4194D5D.toInt(), ball.backgroundColor())
         assertEquals(0, screenshots)
         advanceUntilIdle()
         assertEquals(1, screenshots)
         assertEquals(View.VISIBLE, ball.visibility)
         assertEquals(listOf(marker, ball), windows)
-        assertEquals("frame-1", session?.frame?.image?.path)
+        assertEquals(0xC41E88E5.toInt(), ball.backgroundColor())
+        assertEquals("frame-1", visibleSession?.frame?.image?.path)
+        drag(ball, x = usableDragBounds(ball).first.toFloat())
+        assertEquals(0xC41E88E5.toInt(), ball.backgroundColor())
+        ball.performClick()
+        assertEquals(0xC4E65100.toInt(), ball.backgroundColor())
 
         sendScreenEvent(Intent.ACTION_SCREEN_OFF)
         assertEquals(View.GONE, ball.visibility)
+        assertEquals(0xC4194D5D.toInt(), ball.backgroundColor())
         assertEquals(listOf(ball), windows)
         assertEquals(listOf("frame-1"), removed.map { it.path })
         ball.performClick()
@@ -141,12 +152,15 @@ class FloatingBallServiceTest {
 
         sendScreenEvent(Intent.ACTION_SCREEN_ON)
         assertEquals(View.VISIBLE, ball.visibility)
+        assertEquals(0xC4194D5D.toInt(), ball.backgroundColor())
         ball.performClick()
         advanceUntilIdle()
         assertEquals(listOf(marker, ball), windows)
+        assertEquals(0xC41E88E5.toInt(), ball.backgroundColor())
         service.onConfigurationChanged(Configuration(app.resources.configuration))
         assertEquals(listOf(ball), windows)
         assertEquals(View.VISIBLE, ball.visibility)
+        assertEquals(0xC4194D5D.toInt(), ball.backgroundColor())
         assertEquals(listOf("frame-1", "frame-2"), removed.map { it.path })
     }
 
@@ -293,6 +307,8 @@ class FloatingBallServiceTest {
         assertEquals(0, params.x)
         assertEquals(0, ShadowToast.shownToastCount())
     }
+
+    private fun View.backgroundColor() = (background as GradientDrawable).color?.defaultColor
 
     private fun drag(view: View, x: Float, deltaY: Float = 0f, afterMove: () -> Unit = {}) {
         fun dispatch(action: Int, dx: Float, dy: Float) {

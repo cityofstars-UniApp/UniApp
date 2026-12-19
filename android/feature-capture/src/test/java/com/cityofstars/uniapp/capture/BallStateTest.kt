@@ -5,6 +5,22 @@ import org.junit.Test
 
 class BallStateTest {
     @Test
+    fun everyStateMapsToOneOfExactlyThreeArgbColors() {
+        val colors = BallState.entries.associateWith { it.color }
+        assertEquals(
+            mapOf(
+                BallState.READY to 0xC4194D5D.toInt(),
+                BallState.CAPTURING to 0xC4194D5D.toInt(),
+                BallState.SELECTING to 0xC41E88E5.toInt(),
+                BallState.RUBBER to 0xC4E65100.toInt(),
+                BallState.RESULT to 0xC41E88E5.toInt(),
+            ),
+            colors,
+        )
+        assertEquals(3, colors.values.toSet().size)
+    }
+
+    @Test
     fun clickActionsDriveOnlyTheExpectedCaptureAndOverlayCalls() {
         var state = BallState.READY
         val calls = mutableListOf<BallAction>()

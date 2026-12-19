@@ -63,6 +63,8 @@ class FloatingBallService : Service() {
                 val capture = CaptureProcess.runtime
                 runtime = capture
                 token = capture?.connectBall(object : CaptureBall {
+                    override fun renderState(state: BallState) = window.renderState(state)
+
                     override suspend fun hideForCapture() {
                         window.show(false)
                         // Let WindowManager commit the visibility changes before requesting the screenshot.
