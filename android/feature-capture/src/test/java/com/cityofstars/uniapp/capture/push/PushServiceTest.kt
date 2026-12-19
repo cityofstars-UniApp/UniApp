@@ -11,14 +11,18 @@ import com.cityofstars.uniapp.shared.GistCreateService
 import java.time.Instant
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,6 +67,37 @@ class PushServiceTest {
         val service = PushService(store, { error("Unexpected create") }, { error("Unexpected preflight") })
         assertTrue(service.pushAll().isEmpty())
         assertEquals(1, store.snapshotReads)
+        assertFalse(service.pushing.value)
+    }
+
+    @Test
+    fun snapshotReadFailurePropagatesAndAllowsRetry() = runTest {
+        val record = row("a")
+        val store = PushTestStore(mutableListOf(record))
+        val failure = RecordException(RecordErrorCode.E1004)
+        var reads = 0
+        var creates = 0
+        val failingStore = object : RecordStore by store {
+            override suspend fun listMarkedForPush(): List<Record> {
+                if (++reads == 1) throw failure
+                return store.listMarkedForPush()
+            }
+        }
+        val service = PushService(failingStore, {
+            creates++
+            GistCreateResult.Created
+        }, { true })
+
+        assertSame(failure, runCatching { service.pushAll() }.exceptionOrNull())
+        assertFalse(service.pushing.value)
+        assertEquals(0, creates)
+        assertTrue(store.deleteAttempts.isEmpty())
+        assertEquals(listOf(record), store.rows)
+
+        assertEquals(listOf(PushResult(record.id)), service.pushAll())
+        assertEquals(2, reads)
+        assertEquals(1, creates)
+        assertEquals(listOf(record.id), store.deleteAttempts)
         assertFalse(service.pushing.value)
     }
 
@@ -137,6 +172,43 @@ class PushServiceTest {
         finish.complete(Unit)
         caller.cancelAndJoin()
         assertTrue(store.rows.isEmpty())
+        assertFalse(service.pushing.value)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun cancellationBeforeCreatedPropagatesWithoutDeletingRecords() = runTest {
+        val records = listOf(row("a"), row("b"))
+        val store = PushTestStore(records.toMutableList())
+        val creating = CompletableDeferred<Unit>()
+        val confirmation = CompletableDeferred<GistCreateResult>()
+        val cancellation = CompletableDeferred<CancellationException>()
+        val service = PushService(store, {
+            creating.complete(Unit)
+            confirmation.await()
+        }, { true })
+        val caller = launch {
+            try {
+                service.pushAll()
+            } catch (failure: CancellationException) {
+                cancellation.complete(failure)
+                throw failure
+            }
+        }
+
+        creating.await()
+        assertTrue(service.pushing.value)
+        caller.cancel(CancellationException("Caller left before confirmation"))
+        runCurrent()
+        val completedBeforeConfirmation = caller.isCompleted
+        confirmation.complete(GistCreateResult.Created)
+        caller.join()
+
+        assertTrue(completedBeforeConfirmation)
+        assertTrue(cancellation.isCompleted)
+        assertEquals("Caller left before confirmation", cancellation.await().message)
+        assertTrue(store.deleteAttempts.isEmpty())
+        assertEquals(records, store.rows)
         assertFalse(service.pushing.value)
     }
 
