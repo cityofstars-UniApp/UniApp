@@ -113,7 +113,7 @@ class CaptureOverlayWindowTest {
             }
 
             override suspend fun hideForCapture() = Unit
-            override fun restore(aboveOverlay: Boolean) = Unit
+            override fun restore(host: android.widget.FrameLayout?) = Unit
         })
         fun root() = shadow.views.single() as ViewGroup
         fun editor() = root().descendants().filterIsInstance<EditText>().single()

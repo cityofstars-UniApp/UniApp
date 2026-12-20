@@ -12,10 +12,12 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.ImageView
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+@SuppressLint("RtlHardcoded") // Drag coordinates and edge snapping use the physical left edge.
 internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
     private val display = checkNotNull(
         context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY),
@@ -24,7 +26,6 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
         .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
     private val windowManager = windowContext.getSystemService(WindowManager::class.java)
     private val size = dp(52)
-    @SuppressLint("RtlHardcoded") // Drag coordinates and edge snapping are measured from the physical left edge.
     private val params = WindowManager.LayoutParams(
         size,
         size,
@@ -40,18 +41,25 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
         shape = GradientDrawable.OVAL
         setColor(BallState.READY.color)
     }
+    @SuppressLint("ClickableViewAccessibility") // Taps call performClick.
     private val view = ImageView(windowContext).apply {
         setImageResource(R.drawable.ic_capture)
         scaleType = ImageView.ScaleType.CENTER
         background = ballBackground
         contentDescription = context.getString(R.string.capture_title)
         setOnClickListener { onClick() }
+        setOnTouchListener { _, event -> onTouch(event) }
         setOnApplyWindowInsetsListener { _, insets ->
             constrainToDisplay()
             insets
         }
     }
-    private var attached = false
+    private var standalone = false
+    private val host get() = view.parent as? FrameLayout
+    private val hostLocation = IntArray(2)
+    private val hostLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        positionInHost()
+    }
     private var downX = 0f
     private var downY = 0f
     private var startX = 0
@@ -63,35 +71,49 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
         if (ballBackground.color?.defaultColor != color) ballBackground.setColor(color)
     }
 
-    @SuppressLint("ClickableViewAccessibility") // Taps call performClick; the same action is exposed to accessibility.
-    fun attach(visible: Boolean) {
-        view.setOnTouchListener { _, event -> onTouch(event) }
-        params.y = params.y.coerceAtMost(dragBounds().second)
-        show(visible)
-        windowManager.addView(view, params)
-        attached = true
+    fun showStandalone(visible: Boolean) {
+        if (!standalone) {
+            detach()
+            view.translationX = 0f
+            view.translationY = 0f
+            constrainToDisplay()
+            show(visible)
+            windowManager.addView(view, params)
+            standalone = true
+        } else {
+            constrainToDisplay()
+            show(visible)
+        }
     }
 
     fun show(visible: Boolean) {
-        if (visible) constrainToDisplay()
         view.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
-    fun raise() {
-        detach()
-        attach(visible = true)
+    fun showIn(container: FrameLayout) {
+        if (host !== container) {
+            detach()
+            container.addView(view, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.LEFT))
+            container.addOnLayoutChangeListener(hostLayout)
+        }
+        constrainToDisplay()
+        show(true)
     }
 
-    fun constrainToDisplay() {
-        if (!attached) return
+    private fun constrainToDisplay() {
         val (maxX, maxY) = dragBounds()
         update(params.x.coerceAtMost(maxX), params.y.coerceAtMost(maxY))
+        positionInHost()
     }
 
     fun detach() {
-        if (attached) {
+        host?.let {
+            it.removeOnLayoutChangeListener(hostLayout)
+            it.removeView(view)
+        }
+        if (standalone) {
             windowManager.removeViewImmediate(view)
-            attached = false
+            standalone = false
         }
     }
 
@@ -101,7 +123,8 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
                 downX = event.rawX
                 downY = event.rawY
                 startX = params.x
-                startY = params.y
+                // Start from the displayed position if the keyboard shortened the overlay.
+                startY = minOf(params.y, visibleMaxY(dragBounds().second))
                 dragging = false
             }
             MotionEvent.ACTION_MOVE -> {
@@ -110,7 +133,10 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
                 dragging = dragging || abs(dx) > touchSlop || abs(dy) > touchSlop
                 if (dragging) {
                     val (maxX, maxY) = dragBounds()
-                    update((startX + dx.roundToInt()).coerceIn(0, maxX), (startY + dy.roundToInt()).coerceIn(0, maxY))
+                    update(
+                        (startX + dx.roundToInt()).coerceIn(0, maxX),
+                        (startY + dy.roundToInt()).coerceIn(0, visibleMaxY(maxY)),
+                    )
                 }
             }
             MotionEvent.ACTION_UP -> if (dragging) snapToEdge() else view.performClick()
@@ -128,17 +154,39 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
         if (params.x == x && params.y == y) return
         params.x = x
         params.y = y
-        windowManager.updateViewLayout(view, params)
+        if (standalone) windowManager.updateViewLayout(view, params) else positionInHost()
+    }
+
+    private fun positionInHost() {
+        val container = host ?: return
+        val metrics = windowManager.currentWindowMetrics
+        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(safeInsets)
+        container.getLocationOnScreen(hostLocation)
+        view.translationX = (metrics.bounds.left + insets.left + params.x - hostLocation[0]).toFloat()
+        view.translationY = (metrics.bounds.top + insets.top + minOf(params.y, visibleMaxY(dragBounds().second)) -
+            hostLocation[1]).toFloat()
+    }
+
+    private fun visibleMaxY(maxY: Int): Int {
+        val container = host ?: return maxY
+        if (container.height == 0) return maxY
+        container.getLocationOnScreen(hostLocation)
+        val metrics = windowManager.currentWindowMetrics
+        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(safeInsets)
+        val top = metrics.bounds.top + insets.top
+        return (hostLocation[1] + container.height - size - top).coerceIn(0, maxY)
     }
 
     private fun dragBounds(): Pair<Int, Int> {
         val metrics = windowManager.currentWindowMetrics
-        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
-            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
-        )
+        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(safeInsets)
         return (metrics.bounds.width() - insets.left - insets.right - size).coerceAtLeast(0) to
             (metrics.bounds.height() - insets.top - insets.bottom - size).coerceAtLeast(0)
     }
 
     private fun dp(value: Int): Int = (value * windowContext.resources.displayMetrics.density).roundToInt()
+
+    private companion object {
+        val safeInsets = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+    }
 }

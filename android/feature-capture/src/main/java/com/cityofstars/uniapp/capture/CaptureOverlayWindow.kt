@@ -29,6 +29,7 @@ internal class CaptureOverlayWindow(context: Context, private val runtime: () ->
     private val manager get() = windowContext.getSystemService(WindowManager::class.java)
     private var root: FrameLayout? = null
     private var controls: Controls? = null
+    override val ballHost: FrameLayout? get() = root
 
     override fun render(session: CaptureSession) {
         val existing = controls ?: attach()
