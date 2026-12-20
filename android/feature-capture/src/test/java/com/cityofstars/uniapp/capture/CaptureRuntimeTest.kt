@@ -41,7 +41,10 @@ class CaptureRuntimeTest {
         )
         assertEquals(emptyList<TextBlock>(), fixture.visible?.blocks)
         assertEquals(listOf(BallState.READY, BallState.SELECTING), fixture.floating.states)
-        assertEquals(listOf(BallState.SELECTING), fixture.floating.restoredStates)
+        assertEquals(
+            listOf(listOf(BallState.READY, BallState.SELECTING)),
+            fixture.floating.statesAtRestore,
+        )
         assertEquals(listOf(CaptureNotice.NEED_OCR), fixture.notices)
     }
 
@@ -57,7 +60,9 @@ class CaptureRuntimeTest {
         advanceTimeBy(1)
         runCurrent()
         assertEquals("ball show", fixture.events.last())
-        assertEquals(listOf(BallState.READY), fixture.floating.restoredStates)
+        val expectedStates = listOf(BallState.READY, BallState.READY)
+        assertEquals(expectedStates, fixture.floating.states)
+        assertEquals(listOf(expectedStates), fixture.floating.statesAtRestore)
         assertEquals(listOf(CaptureNotice.CAPTURE_FAILED), fixture.notices)
         val late = bitmap()
         checkNotNull(callback).resume(late) { late.recycle() }
@@ -160,7 +165,10 @@ class CaptureRuntimeTest {
         fixture.runtime.recapture()
         runCurrent()
         assertSame(old, fixture.visible)
-        assertEquals(listOf(BallState.SELECTING, BallState.RUBBER), fixture.floating.restoredStates)
+        val initialStates = listOf(BallState.READY, BallState.SELECTING)
+        val expectedStates = initialStates + listOf(BallState.RUBBER, BallState.RUBBER)
+        assertEquals(expectedStates, fixture.floating.states)
+        assertEquals(listOf(initialStates, expectedStates), fixture.floating.statesAtRestore)
     }
 
     @Test fun replacingConnectionsResetsActiveBallAndIgnoresStaleClicks() = runTest {
@@ -355,7 +363,7 @@ class CaptureRuntimeTest {
 
         fixture.capture()
         assertEquals(original, fixture.visible)
-        assertEquals(BallState.SELECTING, fixture.floating.restoredStates.last())
+        assertEquals(BallState.SELECTING, fixture.floating.statesAtRestore.last().last())
         assertEquals(1, fixture.events.count { it == "screenshot" })
         fixture.runtime.edit("Edited after reopening")
         fixture.runtime.suspendBall(fixture.ballToken)
@@ -452,7 +460,7 @@ class CaptureRuntimeTest {
 
         inner class TestBall : CaptureBall {
             val states = mutableListOf<BallState>()
-            val restoredStates = mutableListOf<BallState>()
+            val statesAtRestore = mutableListOf<List<BallState>>()
 
             override fun renderState(state: BallState) {
                 states += state
@@ -465,7 +473,7 @@ class CaptureRuntimeTest {
 
             override fun restore(aboveOverlay: Boolean) {
                 events.add("ball show")
-                restoredStates += states.last()
+                statesAtRestore += states.toList()
             }
         }
 
