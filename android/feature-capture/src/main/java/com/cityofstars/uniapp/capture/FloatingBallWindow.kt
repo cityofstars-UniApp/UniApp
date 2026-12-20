@@ -76,6 +76,7 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
             detach()
             view.translationX = 0f
             view.translationY = 0f
+            view.translationZ = 0f
             constrainToDisplay()
             show(visible)
             windowManager.addView(view, params)
@@ -93,6 +94,8 @@ internal class FloatingBallWindow(context: Context, onClick: () -> Unit) {
     fun showIn(container: FrameLayout) {
         if (host !== container) {
             detach()
+            // Material buttons raise their Z when pressed. Keep the ball above them.
+            view.translationZ = dp(16).toFloat()
             container.addView(view, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.LEFT))
             container.addOnLayoutChangeListener(hostLayout)
         }

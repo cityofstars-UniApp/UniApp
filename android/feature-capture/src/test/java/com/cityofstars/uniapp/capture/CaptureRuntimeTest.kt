@@ -145,6 +145,7 @@ class CaptureRuntimeTest {
         fixture.runtime.recapture()
         runCurrent()
         assertSame(old, fixture.visible)
+        assertSame(checkNotNull(fixture.ballHost), fixture.floating.lastRestoredHost)
         assertTrue(fixture.removed.isEmpty())
         fixture.takeScreenshot = ::bitmap
         fixture.runtime.recapture()
@@ -352,6 +353,7 @@ class CaptureRuntimeTest {
         fixture.select()
         fixture.runtime.edit("Retain my edit")
         val original = checkNotNull(fixture.visible)
+        val originalHost = checkNotNull(fixture.ballHost)
         fixture.saveResult = CompletableDeferred()
         fixture.runtime.save()
         runCurrent()
@@ -365,6 +367,9 @@ class CaptureRuntimeTest {
 
         fixture.capture()
         assertEquals(original, fixture.visible)
+        val reopenedHost = checkNotNull(fixture.ballHost)
+        assertTrue(reopenedHost !== originalHost)
+        assertSame(reopenedHost, fixture.floating.lastRestoredHost)
         assertEquals(BallState.SELECTING, fixture.floating.statesAtRestore.last().last())
         assertEquals(1, fixture.events.count { it == "screenshot" })
         fixture.runtime.edit("Edited after reopening")
@@ -406,7 +411,7 @@ class CaptureRuntimeTest {
     }
 
     private class Fixture(scope: TestScope) : CaptureOverlay {
-        private val root = FrameLayout(RuntimeEnvironment.getApplication())
+        private var root: FrameLayout? = null
         override val ballHost: FrameLayout? get() = root.takeIf { visible != null }
         val events = mutableListOf<String>()
         val notices = mutableListOf<CaptureNotice>()
@@ -465,6 +470,8 @@ class CaptureRuntimeTest {
         inner class TestBall : CaptureBall {
             val states = mutableListOf<BallState>()
             val statesAtRestore = mutableListOf<List<BallState>>()
+            var lastRestoredHost: FrameLayout? = null
+                private set
 
             override fun renderState(state: BallState) {
                 states += state
@@ -478,6 +485,7 @@ class CaptureRuntimeTest {
             override fun restore(host: FrameLayout?) {
                 events.add("ball show")
                 statesAtRestore += states.toList()
+                lastRestoredHost = host
             }
         }
 
@@ -486,6 +494,7 @@ class CaptureRuntimeTest {
 
         override fun render(session: CaptureSession) {
             events.add("render")
+            if (root == null) root = FrameLayout(RuntimeEnvironment.getApplication())
             visible = session
         }
 
@@ -496,6 +505,7 @@ class CaptureRuntimeTest {
 
         override fun close() {
             events.add("overlay close")
+            root = null
             visible = null
         }
     }
