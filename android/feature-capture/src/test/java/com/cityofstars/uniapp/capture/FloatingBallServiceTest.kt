@@ -8,6 +8,7 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.os.PowerManager
@@ -17,8 +18,10 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import com.cityofstars.uniapp.capture.records.CropBounds
 import com.cityofstars.uniapp.capture.records.FrameImage
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -26,6 +29,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -41,6 +46,7 @@ import org.robolectric.shadows.ShadowToast
 import org.robolectric.shadows.ShadowWindowManagerImpl
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
+import java.io.IOException
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
@@ -81,33 +87,8 @@ class FloatingBallServiceTest {
     @Test
     @OptIn(ExperimentalCoroutinesApi::class)
     fun activeOverlayRoutesBallGesturesAndRestoresStandalonePositionOnScreenOffAndRotation() = runTest {
-        lateinit var runtime: CaptureRuntime
-        val overlay = CaptureOverlayWindow(app) { runtime }
-        var screenshots = 0
-        val removed = mutableListOf<FrameImage>()
-        val images = object : CaptureImages {
-            override suspend fun save(bitmap: Bitmap) =
-                FrameImage("frame-$screenshots", bitmap.width, bitmap.height).also { bitmap.recycle() }
-
-            override fun remove(image: FrameImage) {
-                removed.add(image)
-            }
-        }
-        lateinit var ball: View
-        runtime = CaptureRuntime(this, images, overlay, { _, _ -> emptyList() }, {}, {})
-        runtime.connectSource(object : CaptureSource {
-            override suspend fun screenshot(): Bitmap {
-                assertEquals(View.GONE, ball.visibility)
-                screenshots++
-                return Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
-            }
-
-            override suspend fun nativeText() =
-                NativeText("source.app", listOf(NativeNode("TextView", "Native text", CropBounds(10, 10, 70, 30))))
-        })
-        CaptureProcess.runtime = runtime
-        assertEquals(Service.START_STICKY, service.onStartCommand(null, 0, 1))
-        ball = windows.single()
+        val capture = HostedCapture(this)
+        val ball = capture.ball
         val (rightEdge, _) = usableDragBounds(ball)
         drag(ball, x = 0f, deltaY = 32f)
         val initialY = (ball.layoutParams as WindowManager.LayoutParams).y
@@ -116,22 +97,18 @@ class FloatingBallServiceTest {
         runCurrent()
         assertEquals(View.GONE, ball.visibility)
         assertEquals(0xC4194D5D.toInt(), ball.backgroundColor())
-        assertEquals(0, screenshots)
+        assertEquals(0, capture.screenshots)
         advanceUntilIdle()
-        assertEquals(1, screenshots)
+        assertEquals(1, capture.screenshots)
         assertEquals(View.VISIBLE, ball.visibility)
         val root = windows.single() as FrameLayout
-        assertEquals(root, overlay.ballHost)
+        assertEquals(root, capture.overlay.ballHost)
         assertEquals(ball, root.getChildAt(root.childCount - 1))
         val metrics = ball.context.getSystemService(WindowManager::class.java).currentWindowMetrics
         val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
             WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
         )
-        root.measure(
-            View.MeasureSpec.makeMeasureSpec(metrics.bounds.width(), View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(metrics.bounds.height(), View.MeasureSpec.EXACTLY),
-        )
-        root.layout(0, 0, metrics.bounds.width(), metrics.bounds.height())
+        layoutHost(root)
         assertEquals(0xC41E88E5.toInt(), ball.backgroundColor())
         assertEquals((initialY + insets.top).toFloat(), ball.y)
         drag(root, x = rightEdge.toFloat(), deltaY = 40f, startX = ball.x + ball.width / 2f,
@@ -140,7 +117,7 @@ class FloatingBallServiceTest {
         assertEquals((initialY + insets.top + 40).toFloat(), ball.y)
         assertEquals(0xC41E88E5.toInt(), ball.backgroundColor())
         drag(root, x = 0f, startX = 40f, startY = 20f)
-        val panel = root.getChildAt(2) as android.widget.LinearLayout
+        val panel = root.getChildAt(2) as LinearLayout
         assertEquals("Native text", (panel.getChildAt(0) as EditText).text.toString())
         drag(root, x = 0f, startX = ball.x + ball.width / 2f, startY = ball.y + ball.height / 2f)
         assertEquals(0xC4E65100.toInt(), ball.backgroundColor())
@@ -152,24 +129,119 @@ class FloatingBallServiceTest {
         val restored = ball.layoutParams as WindowManager.LayoutParams
         assertEquals(rightEdge, restored.x)
         assertEquals(initialY + 40, restored.y)
-        assertEquals(listOf("frame-1"), removed.map { it.path })
+        assertEquals(listOf("frame-1"), capture.removed.map { it.path })
         ball.performClick()
         advanceUntilIdle()
-        assertEquals(1, screenshots)
+        assertEquals(1, capture.screenshots)
 
         sendScreenEvent(Intent.ACTION_SCREEN_ON)
         assertEquals(View.VISIBLE, ball.visibility)
         assertEquals(0xC4194D5D.toInt(), ball.backgroundColor())
         ball.performClick()
         advanceUntilIdle()
-        assertEquals(overlay.ballHost, windows.single())
-        assertEquals(overlay.ballHost, ball.parent)
+        assertEquals(capture.overlay.ballHost, windows.single())
+        assertEquals(capture.overlay.ballHost, ball.parent)
         assertEquals(0xC41E88E5.toInt(), ball.backgroundColor())
         service.onConfigurationChanged(Configuration(app.resources.configuration))
         assertEquals(listOf(ball), windows)
         assertEquals(View.VISIBLE, ball.visibility)
         assertEquals(0xC4194D5D.toInt(), ball.backgroundColor())
-        assertEquals(listOf("frame-1", "frame-2"), removed.map { it.path })
+        assertEquals(listOf("frame-1", "frame-2"), capture.removed.map { it.path })
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun ballWinsOverElevatedCloseAndScreenOnCloseRestoresDraggedPosition() = runTest {
+        val capture = HostedCapture(this)
+        val ball = capture.ball
+        val (rightEdge, _) = usableDragBounds(ball)
+        ball.performClick()
+        advanceUntilIdle()
+        val root = checkNotNull(capture.overlay.ballHost)
+        layoutHost(root)
+        val close = root.getChildAt(1)
+        // Robolectric's application theme need not give the platform button a raised Z.
+        close.stateListAnimator = null
+        close.translationZ = 8f * root.resources.displayMetrics.density
+        dragFromBall(root, ball, x = rightEdge.toFloat(), y = close.top - ball.y)
+        val overlap = RectF(ball.x, ball.y, ball.x + ball.width, ball.y + ball.height)
+        assertTrue(overlap.intersect(close.x, close.y, close.x + close.width, close.y + close.height))
+        drag(root, x = 0f, startX = overlap.centerX(), startY = overlap.centerY())
+        assertSame(root, ball.parent)
+        assertEquals(BallState.RUBBER.color, ball.backgroundColor())
+        drag(root, x = 0f, startX = overlap.centerX(), startY = overlap.centerY())
+        assertEquals(BallState.SELECTING.color, ball.backgroundColor())
+        val previousY = ball.y
+        assertTrue(close.x < ball.x)
+        drag(root, x = 0f, startX = (close.x + ball.x) / 2, startY = overlap.centerY())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(capture.overlay.ballHost)
+        assertSame(ball, windows.single())
+        assertEquals(View.VISIBLE, ball.visibility)
+        assertEquals(BallState.READY.color, ball.backgroundColor())
+        assertEquals(0f, ball.z)
+        val params = ball.layoutParams as WindowManager.LayoutParams
+        assertEquals(rightEdge, params.x)
+        assertEquals((previousY - safeTop(ball)).roundToInt(), params.y)
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun recaptureKeepsOneHostedBallAfterFailureAndSuccess() = runTest {
+        val capture = HostedCapture(this)
+        val ball = capture.ball
+        ball.performClick()
+        advanceUntilIdle()
+        val root = checkNotNull(capture.overlay.ballHost)
+        layoutHost(root)
+        val childCount = root.childCount
+        dragFromBall(root, ball, x = 0f, y = 36f)
+        val draggedY = ball.y
+
+        capture.failScreenshot = true
+        capture.runtime.recapture()
+        advanceUntilIdle()
+        assertEquals(2, capture.screenshots)
+        assertTrue(capture.removed.isEmpty())
+        assertSame(root, windows.single())
+        assertSame(root, ball.parent)
+
+        capture.failScreenshot = false
+        capture.runtime.recapture()
+        advanceUntilIdle()
+        assertEquals(3, capture.screenshots)
+        assertEquals(listOf("frame-1"), capture.removed.map { it.path })
+        assertSame(root, capture.overlay.ballHost)
+        assertSame(root, windows.single())
+        assertSame(root, ball.parent)
+        assertEquals(childCount, root.childCount)
+        assertEquals(draggedY, ball.y)
+        dragFromBall(root, ball)
+        assertEquals(BallState.RUBBER.color, ball.backgroundColor())
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun shortenedHostClampsBallAndKeepsItDraggableAboveBottomEdge() = runTest {
+        val capture = HostedCapture(this)
+        val ball = capture.ball
+        ball.performClick()
+        advanceUntilIdle()
+        val root = checkNotNull(capture.overlay.ballHost)
+        layoutHost(root)
+        dragFromBall(root, ball, x = 0f, y = root.height.toFloat())
+        val fullHeightY = ball.y
+        val shortenedHeight = root.height / 2
+        layoutHost(root, shortenedHeight)
+        val shortenedBottom = shortenedHeight.toFloat()
+        assertTrue(fullHeightY > ball.y)
+        assertEquals(shortenedBottom, ball.y + ball.height)
+        dragFromBall(root, ball, x = 0f, y = -48f)
+        assertEquals(shortenedBottom - 48f, ball.y + ball.height)
+        dragFromBall(root, ball, x = 0f, y = shortenedBottom)
+        assertEquals(shortenedBottom, ball.y + ball.height)
+        dragFromBall(root, ball)
+        assertEquals(BallState.RUBBER.color, ball.backgroundColor())
     }
 
     @Test
@@ -318,6 +390,27 @@ class FloatingBallServiceTest {
 
     private fun View.backgroundColor() = (background as GradientDrawable).color?.defaultColor
 
+    private fun dragFromBall(root: FrameLayout, ball: View, x: Float = 0f, y: Float = 0f) {
+        drag(root, x, y, ball.x + ball.width / 2f, ball.y + ball.height / 2f)
+    }
+
+    private fun layoutHost(root: FrameLayout, height: Int? = null) {
+        val bounds = root.context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
+        val hostHeight = height ?: bounds.height()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(bounds.width(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(hostHeight, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, bounds.width(), hostHeight)
+    }
+
+    private fun safeTop(ball: View): Int {
+        val metrics = ball.context.getSystemService(WindowManager::class.java).currentWindowMetrics
+        return metrics.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+        ).top
+    }
+
     private fun drag(
         view: View,
         x: Float,
@@ -356,5 +449,41 @@ class FloatingBallServiceTest {
     private fun sendScreenEvent(action: String) {
         app.sendBroadcast(Intent(action))
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private inner class HostedCapture(scope: CoroutineScope) {
+        val overlay = CaptureOverlayWindow(app) { runtime }
+        val runtime: CaptureRuntime
+        val ball: View
+        val removed = mutableListOf<FrameImage>()
+        var failScreenshot = false
+        var screenshots = 0
+            private set
+
+        init {
+            val images = object : CaptureImages {
+                override suspend fun save(bitmap: Bitmap) =
+                    FrameImage("frame-$screenshots", bitmap.width, bitmap.height).also { bitmap.recycle() }
+
+                override fun remove(image: FrameImage) {
+                    removed.add(image)
+                }
+            }
+            runtime = CaptureRuntime(scope, images, overlay, { _, _ -> emptyList() }, {}, {})
+            CaptureProcess.runtime = runtime
+            assertEquals(Service.START_STICKY, service.onStartCommand(null, 0, 1))
+            ball = windows.single()
+            runtime.connectSource(object : CaptureSource {
+                override suspend fun screenshot(): Bitmap {
+                    assertEquals(View.GONE, ball.visibility)
+                    screenshots++
+                    if (failScreenshot) throw IOException("test capture failure")
+                    return Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+                }
+
+                override suspend fun nativeText() =
+                    NativeText("source.app", listOf(NativeNode("TextView", "Native text", CropBounds(10, 10, 70, 30))))
+            })
+        }
     }
 }
