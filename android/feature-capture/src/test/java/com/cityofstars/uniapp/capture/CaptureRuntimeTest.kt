@@ -1,6 +1,7 @@
 package com.cityofstars.uniapp.capture
 
 import android.graphics.Bitmap
+import android.widget.FrameLayout
 import com.cityofstars.uniapp.capture.records.CropBounds
 import com.cityofstars.uniapp.capture.records.FrameImage
 import com.cityofstars.uniapp.capture.records.NewRecord
@@ -21,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.IOException
 
@@ -123,7 +125,7 @@ class CaptureRuntimeTest {
         fixture.runtime.disconnectSource(fixture.sourceToken)
         assertNull(fixture.visible)
         assertEquals(BallState.READY, fixture.floating.states.last())
-        assertEquals("overlay close", fixture.events.last())
+        assertEquals(listOf("overlay close", "ball show"), fixture.events.takeLast(2))
         assertEquals(listOf(frame.image), fixture.removed)
 
         fixture.capture()
@@ -404,6 +406,8 @@ class CaptureRuntimeTest {
     }
 
     private class Fixture(scope: TestScope) : CaptureOverlay {
+        private val root = FrameLayout(RuntimeEnvironment.getApplication())
+        override val ballHost: FrameLayout? get() = root.takeIf { visible != null }
         val events = mutableListOf<String>()
         val notices = mutableListOf<CaptureNotice>()
         val removed = mutableListOf<FrameImage>()
@@ -471,7 +475,7 @@ class CaptureRuntimeTest {
                 delay(hideDelay)
             }
 
-            override fun restore(aboveOverlay: Boolean) {
+            override fun restore(host: FrameLayout?) {
                 events.add("ball show")
                 statesAtRestore += states.toList()
             }

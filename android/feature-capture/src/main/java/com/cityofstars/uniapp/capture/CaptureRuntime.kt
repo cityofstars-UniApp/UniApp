@@ -2,6 +2,7 @@ package com.cityofstars.uniapp.capture
 
 import android.graphics.Bitmap
 import android.util.Log
+import android.widget.FrameLayout
 import com.cityofstars.uniapp.capture.records.CropBounds
 import com.cityofstars.uniapp.capture.records.FrameImage
 import com.cityofstars.uniapp.capture.records.NewRecord
@@ -21,7 +22,7 @@ internal interface CaptureSource {
 internal interface CaptureBall {
     fun renderState(state: BallState)
     suspend fun hideForCapture()
-    fun restore(aboveOverlay: Boolean)
+    fun restore(host: FrameLayout?)
 }
 
 internal data class CaptureFrame(
@@ -48,6 +49,7 @@ internal enum class CaptureNotice {
 }
 
 internal interface CaptureOverlay {
+    val ballHost: FrameLayout?
     fun render(session: CaptureSession)
     fun hide()
     fun close()
@@ -115,7 +117,7 @@ internal class CaptureRuntime(
         val retry = failedSave
         if (current == null && retry != null) {
             publish(retry)
-            if (ball === floating) floating.port.restore(aboveOverlay = true)
+            if (ball === floating) floating.port.restore(overlay.ballHost)
             return
         }
         val transition = (current?.mode ?: BallState.READY).transition(BallEvent.CLICK)
@@ -175,7 +177,7 @@ internal class CaptureRuntime(
                 overlay.render(replacement)
                 if (ball === floating) {
                     floating.port.renderState(replacement.mode)
-                    floating.port.restore(aboveOverlay = true)
+                    floating.port.restore(overlay.ballHost)
                 }
                 session = replacement
                 candidate = null
@@ -296,7 +298,6 @@ internal class CaptureRuntime(
 
     private fun endSession(restoreBall: Boolean = true) {
         generation++
-        val restore = restoreBall && operation != null
         operation?.cancel()
         operation = null
         val frame = session?.frame
@@ -304,7 +305,7 @@ internal class CaptureRuntime(
         ball?.port?.renderState(BallState.READY)
         overlay.close()
         if (frame != null && frame !== savingFrame && frame !== failedSave?.frame) images.remove(frame.image)
-        if (restore) ball?.port?.restore(aboveOverlay = false)
+        if (restoreBall) ball?.port?.restore(host = null)
     }
 
     private fun verify(id: Long, from: Connection<CaptureSource>, floating: Connection<CaptureBall>) {
@@ -317,7 +318,7 @@ internal class CaptureRuntime(
         } finally {
             if (ball === floating) {
                 floating.port.renderState(old?.mode ?: BallState.READY)
-                floating.port.restore(aboveOverlay = old != null)
+                floating.port.restore(overlay.ballHost)
             }
         }
         notice(CaptureNotice.CAPTURE_FAILED)

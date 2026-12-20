@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.Toast
 import kotlinx.coroutines.delay
 
@@ -33,11 +34,11 @@ class FloatingBallService : Service() {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenOn = false
                     token?.let { runtime?.suspendBall(it) }
-                    ball?.show(false)
+                    ball?.showStandalone(false)
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     screenOn = true
-                    if (mode?.refresh()?.firstMissing == null) ball?.show(true) else stopSafely()
+                    if (mode?.refresh()?.firstMissing == null) ball?.showStandalone(true) else stopSafely()
                 }
             }
         }
@@ -58,7 +59,7 @@ class FloatingBallService : Service() {
             if (ball == null) {
                 screenOn = getSystemService(PowerManager::class.java).isInteractive
                 val window = FloatingBallWindow(this, ::onBallClick)
-                window.attach(screenOn)
+                window.showStandalone(screenOn)
                 ball = window
                 val capture = CaptureProcess.runtime
                 runtime = capture
@@ -71,8 +72,8 @@ class FloatingBallService : Service() {
                         delay(50)
                     }
 
-                    override fun restore(aboveOverlay: Boolean) {
-                        if (aboveOverlay && screenOn) window.raise() else window.show(screenOn)
+                    override fun restore(host: FrameLayout?) {
+                        if (host != null && screenOn) window.showIn(host) else window.showStandalone(screenOn)
                     }
                 })
                 registerScreenReceiver()
@@ -99,8 +100,7 @@ class FloatingBallService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         token?.let { runtime?.suspendBall(it) }
-        ball?.constrainToDisplay()
-        if (screenOn) ball?.show(true)
+        ball?.showStandalone(screenOn)
     }
 
     private fun onBallClick() {
