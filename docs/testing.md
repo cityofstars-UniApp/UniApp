@@ -5,8 +5,8 @@ Start with the [build setup](development.md). Run these checks from the reposito
 ## Local tests
 
 ```powershell
-.\gradlew.bat :shared:testDebugUnitTest :composeApp:testDebugUnitTest :feature-sample:testDebugUnitTest :feature-capture:testDebugUnitTest :core-credentials:testDebugUnitTest :integration-github:testDebugUnitTest
-.\gradlew.bat :composeApp:lintDebug :feature-sample:lintDebug :feature-capture:lintDebug :shared:lintDebug :core-credentials:lintDebug :integration-github:lintDebug
+.\gradlew.bat :shared:testDebugUnitTest :composeApp:testDebugUnitTest :feature-sample:testDebugUnitTest :feature-capture:testDebugUnitTest :feature-webview:testDebugUnitTest :core-credentials:testDebugUnitTest :integration-github:testDebugUnitTest
+.\gradlew.bat :composeApp:lintDebug :feature-sample:lintDebug :feature-capture:lintDebug :feature-webview:lintDebug :shared:lintDebug :core-credentials:lintDebug :integration-github:lintDebug
 ```
 
 The [registry suite](../android/shared/src/test/java/com/cityofstars/uniapp/shared/SubAppRegistryTest.kt) covers an empty list, a snapshot of one entry, duplicate IDs and routes, the reserved home route and blank metadata. The app runs the [Compose tests](../android/composeApp/src/uiTest/java/com/cityofstars/uniapp/NavigationTest.kt) with Robolectric. The [host build script](../android/composeApp/build.gradle.kts) assigns the same UI sources to `testDebug` and `androidTest`.
@@ -46,10 +46,19 @@ Look for the following evidence locally and in the Actions artifact named `andro
 | Emulator stdout, stderr and device logcat | `build/device-tests/` |
 | Capture failure screenshots | `build/device-tests/uniapp-device-failures/` |
 
+### SentenceVocab emulator acceptance
+
+Prepare the disposable AVD with `./scripts/test-android-device.ps1 -CreateOnly`. Set `ANDROID_AVD_HOME` to the worktree's `build/device-avd` in the current shell and boot `svc_test` with a visible window, audio and network access. Use this separate run for live acceptance because the connected Capture lane disables networking.
+
+1. Install and launch the [Debug APK](development.md). Open **SentenceVocab**, wait for the page, select a library and complete one learning action.
+2. Return home, re-enter SentenceVocab and relaunch UniApp to check that visible progress persists.
+3. On the disposable emulator, disable networking, enter the route and check the offline error. Restore networking and tap **Retry** to check recovery.
+4. Record the emulator, Android and system WebView versions, the visible result and any unverified steps separately from the JVM results.
+
 ## Manual acceptance
 
 1. Install the Debug APK on a physical device. Disconnect networking and cold start UniApp.
-2. Check that the English home screen shows Sample followed by Capture with icons and available statuses.
+2. Check that the English home screen shows Sample, Capture and SentenceVocab with icons and available statuses.
 3. Open Sample. Check the loaded message and use Back to return. Repeat with system Back.
 4. Switch system light and dark themes. Repeat the flow and check text contrast and layout.
 5. Record the device, Android version, results and any skipped steps. Keep emulator and physical device results separate.

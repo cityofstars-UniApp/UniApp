@@ -31,5 +31,7 @@ jobs:
           :composeApp:assembleDebug
           :shared:testDebugUnitTest :composeApp:testDebugUnitTest :feature-capture:testDebugUnitTest
           :core-credentials:testDebugUnitTest :integration-github:testDebugUnitTest
+          :feature-webview:testDebugUnitTest
           :composeApp:lintDebug :feature-sample:lintDebug :feature-capture:lintDebug :shared:lintDebug
           :core-credentials:lintDebug :integration-github:lintDebug
+          :feature-webview:lintDebug

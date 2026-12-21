@@ -1,0 +1,11 @@
+<resources>
+    <string name="webview_back">Back</string>
+    <string name="webview_retry">Retry</string>
+    <string name="webview_invalid_url">This page address is invalid or blocked.</string>
+    <string name="webview_unsupported_http">This page requires an HTTPS address.</string>
+    <string name="webview_no_network">No network connection.</string>
+    <string name="webview_http_error">The website returned an error.</string>
+    <string name="webview_load_failed">The page could not load.</string>
+    <string name="webview_security_error">A secure connection could not be established.</string>
+    <string name="webview_timeout">The page took too long to load.</string>
+</resources>

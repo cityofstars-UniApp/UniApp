@@ -8,7 +8,7 @@ Run these commands in PowerShell from the repository root.
 .\gradlew.bat projects :composeApp:assembleDebug
 ```
 
-Check that Gradle lists the projects in the [module map](architecture.md). The host build includes Sample, Capture and the GitHub companion services in `android/composeApp/build/outputs/apk/debug/composeApp-debug.apk`.
+Check that Gradle lists the projects in the [module map](architecture.md). The host build produces `android/composeApp/build/outputs/apk/debug/composeApp-debug.apk`.
 
 With the intended test device connected, install the APK and open **UniApp**.
 
@@ -17,4 +17,4 @@ adb install -r .\android\composeApp\build\outputs\apk\debug\composeApp-debug.apk
 adb shell am start -n com.cityofstars.uniapp/.MainActivity
 ```
 
-The home screen should show Sample followed by Capture. Continue with the [test checklist](testing.md).
+The home screen should show Sample, Capture and SentenceVocab in that order. Continue with the [test checklist](testing.md).

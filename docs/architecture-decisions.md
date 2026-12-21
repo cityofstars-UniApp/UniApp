@@ -8,9 +8,9 @@
 | # | Decision | Conclusion | Rationale |
 |---|---|---|---|
 | D1 | Overall shape | Plain microkernel: shell + island modules + a few shared services | No ecosystem distribution, no runtime swapping — heavier shapes are pure maintenance cost |
-| D2 | Sub-app tier | A compile-time Gradle module is the sub-app + a code-level registry | Mount = new module + one entry; unmount = remove module + unregister; no runtime machinery |
+| D2 | Sub-app registration | Gradle modules supply implementations and the code-level registry supplies entries | A WebView entry can reuse the shared container while the registry stays compile-time |
 | D3 | Page UI | Single Activity + Compose NavHost | The officially recommended direction, no legacy baggage |
-| D4 | Integration shape | Native-page tier (in the MVP); WebView and system-overlay tiers are consumer-triggered | Three tiers cover the future shape spectrum; only tier 1 lands now |
+| D4 | Integration shape | Native pages, a shared WebView container and Capture's system overlay | A feature's interaction determines which tier it uses |
 | D5 | Cross-platform | **No KMP; start Android-only** | Privileged capabilities cannot be replicated on iOS, sub-app shapes unknown — don't bet; `:shared` keeps only the portability discipline (§5) |
 | D6 | Dependency injection | Manual assembly | The host composition root constructs implementations and supplies narrow interfaces to consumers |
 
@@ -69,10 +69,10 @@ No prebuilt `storage/` package, Room factory, unified backup, or orphan-data cle
 | Tier | Shape | When enabled |
 |---|---|---|
 | ① Native page | Compose page + NavHost route | In the MVP (the sample is this tier) |
-| ② WebView | An entry with a URL becomes a sub-app; zero bridge, no credential injection | when the first Web-type sub-app is proposed |
-| ③ System overlay | WindowManager hosts the cross-app overlay; pick View or ComposeView then, and handle permissions and lifecycle | when the first overlay sub-app is proposed |
+| ② WebView | The host registers each entry and supplies its HTTPS start URL to a common Compose container | SentenceVocab |
+| ③ System overlay | WindowManager hosts the cross-app overlay and the feature manages its permissions and lifecycle | Capture |
 
-Only tier ① is implemented this round. WebView content trust, permissions, and isolation policy, plus overlay-page interplay, are designed after a real consumer appears.
+The WebView tier treats hosted content as untrusted. The host exposes zero native bridge and no credentials. WebView navigation stays in the single Activity and is limited to HTTPS main documents. The system handles site storage, while each Compose route owns the native WebView and its load deadline.
 
 ## 5. Platform strategy: start Android-only
 

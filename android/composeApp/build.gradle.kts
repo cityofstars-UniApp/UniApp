@@ -38,6 +38,7 @@ dependencies {
     implementation(project(":shared"))
     implementation(project(":feature-sample"))
     implementation(project(":feature-capture"))
+    implementation(project(":feature-webview"))
     implementation(project(":core-credentials"))
     implementation(project(":integration-github"))
     implementation(libs.okhttp)

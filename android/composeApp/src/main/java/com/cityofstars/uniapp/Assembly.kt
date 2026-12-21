@@ -14,6 +14,8 @@ import com.cityofstars.uniapp.credentials.CredentialStore
 import com.cityofstars.uniapp.credentials.RestrictedCredentialAccess
 import com.cityofstars.uniapp.github.GitHubServices
 import com.cityofstars.uniapp.sample.Sample
+import com.cityofstars.uniapp.shared.SubAppEntry
+import com.cityofstars.uniapp.webview.WebViewScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +27,12 @@ internal class AppAssembly(
 )
 
 private const val SETTINGS = "settings"
+private const val SENTENCE_VOCAB_URL = "https://cityofstarso-o.github.io/SentenceVocab/"
+private val sentenceVocab = SubAppEntry(
+    id = "sentence-vocab",
+    displayName = "SentenceVocab",
+    entryRoute = "sentence-vocab",
+)
 
 @OptIn(RestrictedCredentialAccess::class)
 internal fun initializeAssembly(context: Context): AppAssembly =
@@ -42,12 +50,13 @@ internal fun initializeAssembly(
     val github = GitHubServices.create(credentialReader ?: credentials.asReader(), httpClient)
     val patSaveFlow = PatSaveFlow(credentials, github.patValidator)
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
-    val capture = Capture(context, settings.retentionDays, github.gistCreateService) {
+    val hasNetwork: () -> Boolean = {
         connectivity.activeNetwork?.let { network ->
             connectivity.getNetworkCapabilities(network)
                 ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         } == true
     }
+    val capture = Capture(context, settings.retentionDays, github.gistCreateService, hasNetwork)
     capture.bindServices()
     capture.startMaintenance(scope)
     return AppAssembly(
@@ -58,6 +67,9 @@ internal fun initializeAssembly(
                 count?.let { stringResource(R.string.pending_count, it) }
             }) { graph, route, navigate, back ->
                 capture.install(graph, route, navigate, back, onSettings = { navigate(SETTINGS) })
+            },
+            SubApp(sentenceVocab) { graph, route, _, back ->
+                graph.composable(route) { WebViewScreen(sentenceVocab, SENTENCE_VOCAB_URL, hasNetwork, back) }
             },
         ),
         installHostRoutes = { graph, back ->
