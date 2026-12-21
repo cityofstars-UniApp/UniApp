@@ -111,8 +111,7 @@ internal class WebViewSession(startUrl: String, hasNetwork: () -> Boolean) {
                 }
                 is WebViewUrl.Https -> {
                     val committed = view.url?.let { classifyWebViewUrl(it) as? WebViewUrl.Https }
-                    val target = if (state == WebViewLoadState.Success) committed ?: load.target else load.target
-                    val fragmentOnly = url.documentUrl == target?.documentUrl && url.value != target.value
+                    val fragmentOnly = url.isFragmentChangeFrom(committed) || url.isFragmentChangeFrom(load.target)
                     if (!fragmentOnly) expectStart(url)
                     false
                 }
@@ -182,6 +181,9 @@ internal class WebViewSession(startUrl: String, hasNetwork: () -> Boolean) {
             return true
         }
     }
+
+    private fun WebViewUrl.Https.isFragmentChangeFrom(other: WebViewUrl.Https?): Boolean =
+        other != null && documentUrl == other.documentUrl && value != other.value
 
     private val chromeClient = object : WebChromeClient() {
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
