@@ -6,10 +6,12 @@ import android.net.http.SslError
 import android.os.Looper
 import android.os.Message
 import android.webkit.SslErrorHandler
+import android.webkit.TestWebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -90,10 +92,81 @@ class WebViewSessionTest {
     }
 
     @Test
-    fun ignoresSubframeErrorsAndRejectsDeliveredPopup() {
+    fun fragmentOnCommittedPageKeepsPendingNavigationAndItsDeadline() {
         val view = open()
-        val response = WebResourceResponse("text/plain", "UTF-8", null)
-        view.webViewClient.onReceivedHttpError(view, request(START, mainFrame = false), response)
+        val client = view.webViewClient
+        client.onPageFinished(view, START)
+        assertEquals(START, view.url)
+        val next = "https://other.test/page"
+        assertFalse(client.shouldOverrideUrlLoading(view, request(next)))
+        client.onPageStarted(view, next, null)
+        advanceTime(29)
+
+        assertFalse(client.shouldOverrideUrlLoading(view, request("${START}#section")))
+        assertEquals(WebViewLoadState.Loading, session?.state)
+        client.onPageFinished(view, next)
+        advanceTime(31)
+        assertEquals(WebViewLoadState.Success, session?.state)
+    }
+
+    @Test
+    fun fragmentOnCommittedPageDoesNotExtendPendingNavigationDeadline() {
+        val view = open()
+        val client = view.webViewClient
+        client.onPageFinished(view, START)
+        val next = "https://other.test/page"
+        assertFalse(client.shouldOverrideUrlLoading(view, request(next)))
+        client.onPageStarted(view, next, null)
+        advanceTime(29)
+        assertFalse(client.shouldOverrideUrlLoading(view, request("${START}#section")))
+        advanceTime(1)
+        assertEquals(WebViewLoadState.Error(WebViewError.TIMEOUT), session?.state)
+    }
+
+    @Test
+    fun mapsCurrentMainFrameLoadErrorsAndIgnoresOtherDeliveries() {
+        val cases = listOf(
+            WebViewClient.ERROR_FAILED_SSL_HANDSHAKE to WebViewError.SECURITY_ERROR,
+            WebViewClient.ERROR_TIMEOUT to WebViewError.TIMEOUT,
+            WebViewClient.ERROR_CONNECT to WebViewError.LOAD_FAILED,
+        )
+        for ((code, expected) in cases) {
+            val view = open()
+            val client = view.webViewClient
+            val next = "https://other.test/page"
+            client.onPageStarted(view, next, null)
+            val error = TestWebResourceError(code)
+
+            client.onReceivedError(view, request(START), error)
+            client.onReceivedError(view, request(next, mainFrame = false), error)
+            assertEquals(WebViewLoadState.Loading, session?.state)
+
+            client.onReceivedError(view, request(next), error)
+            client.onPageFinished(view, next)
+            assertEquals(WebViewLoadState.Error(expected), session?.state)
+        }
+    }
+
+    @Test
+    fun mapsCurrentMainFrameHttpErrorAndIgnoresOtherDeliveries() {
+        val view = open()
+        val client = view.webViewClient
+        val next = "https://other.test/page"
+        client.onPageStarted(view, next, null)
+        val response = WebResourceResponse("text/plain", "UTF-8", 503, "Unavailable", emptyMap(), null)
+
+        client.onReceivedHttpError(view, request(START), response)
+        client.onReceivedHttpError(view, request(next, mainFrame = false), response)
+        assertEquals(WebViewLoadState.Loading, session?.state)
+
+        client.onReceivedHttpError(view, request(next), response)
+        client.onPageFinished(view, next)
+        assertEquals(WebViewLoadState.Error(WebViewError.HTTP_ERROR), session?.state)
+    }
+
+    @Test
+    fun rejectsDeliveredPopup() {
+        val view = open()
         view.webViewClient.onPageFinished(view, START)
         advanceTime(31)
         assertEquals(WebViewLoadState.Success, session?.state)
