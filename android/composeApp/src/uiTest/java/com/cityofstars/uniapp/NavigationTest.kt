@@ -63,10 +63,11 @@ class NavigationTest {
     private fun assertHome() {
         compose.onNodeWithText("My apps").assertIsDisplayed()
         val cards = compose.onAllNodes(hasClickAction())
-        cards.assertCountEquals(2)
+        cards.assertCountEquals(3)
         cards[0].assertTextContains("Sample")
         cards[1].assertTextContains("Capture")
+        cards[2].assertTextContains("SentenceVocab")
         compose.onAllNodesWithText("Sample").assertCountEquals(1)
-        compose.onAllNodesWithText("Available").assertCountEquals(2)
+        compose.onAllNodesWithText("Available").assertCountEquals(3)
     }
 }
