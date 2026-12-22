@@ -18,6 +18,15 @@ internal class PatSaveFlow(
     private val revision = AtomicLong()
     private val writes = Mutex()
 
+    suspend fun delete() {
+        val deletingRevision = revision.incrementAndGet()
+        writes.withLock {
+            withContext(Dispatchers.IO) {
+                if (deletingRevision == revision.get()) credentials.delete()
+            }
+        }
+    }
+
     suspend fun saveAndValidate(pat: String, onSaved: suspend () -> Unit = {}): PatValidationOutcome {
         currentCoroutineContext().ensureActive()
         if (pat.isBlank()) return PatValidationOutcome.INDETERMINATE
@@ -25,7 +34,7 @@ internal class PatSaveFlow(
         val savingRevision = revision.incrementAndGet()
         val saved = writes.withLock {
             withContext(Dispatchers.IO) {
-                savingRevision == revision.get() && credentials.savePat(pat)
+                savingRevision == revision.get() && credentials.save(pat)
             }
         }
         currentCoroutineContext().ensureActive()

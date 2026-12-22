@@ -128,19 +128,19 @@ internal class FakePatCredentials(
     var deletions = 0
         private set
 
-    override fun savePat(pat: String): Boolean {
-        beforeWrite(pat)
-        savedPat = pat
+    override fun save(value: String): Boolean {
+        beforeWrite(value)
+        savedPat = value
         writes++
         return true
     }
 
-    override fun deletePat() {
+    override fun delete() {
         savedPat = null
         deletions++
     }
 
-    override fun patStatus(): CredentialStatus =
+    override fun status(): CredentialStatus =
         savedPat?.let { CredentialStatus.Configured(it.take(4) + "***" + it.takeLast(4)) }
             ?: CredentialStatus.NotConfigured
 }

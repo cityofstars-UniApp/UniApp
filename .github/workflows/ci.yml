@@ -30,8 +30,8 @@ jobs:
           .\gradlew.bat --console=plain --no-daemon --stacktrace
           :composeApp:assembleDebug
           :shared:testDebugUnitTest :composeApp:testDebugUnitTest :feature-capture:testDebugUnitTest
-          :core-credentials:testDebugUnitTest :integration-github:testDebugUnitTest
+          :core-credentials:testDebugUnitTest :integration-github:testDebugUnitTest :integration-llm:testDebugUnitTest
           :feature-webview:testDebugUnitTest
           :composeApp:lintDebug :feature-sample:lintDebug :feature-capture:lintDebug :shared:lintDebug
-          :core-credentials:lintDebug :integration-github:lintDebug
+          :core-credentials:lintDebug :integration-github:lintDebug :integration-llm:lintDebug
           :feature-webview:lintDebug

@@ -7,9 +7,12 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ScrollView
+import android.widget.TextView
 import com.cityofstars.uniapp.capture.records.CropBounds
 import com.cityofstars.uniapp.capture.records.FrameImage
 import com.cityofstars.uniapp.capture.records.NewRecord
+import com.cityofstars.uniapp.llm.LlmError
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -54,8 +57,7 @@ class CaptureOverlayWindowTest {
             overlay.render(session.copy(draft = CaptureDraft(blocks, "Edited")))
             assertTrue(buttons.getValue("Save").isEnabled)
             overlay.render(session.copy(saving = true))
-            assertEquals(setOf("Save", "Cancel", "Recapture", "Close"), buttons.keys)
-            assertTrue(buttons.values.none { it.isEnabled })
+            assertTrue(listOf("Save", "Cancel", "Recapture", "Close").none { buttons.getValue(it).isEnabled })
             val surface = root.descendants().filterIsInstance<SelectionView>().single()
             val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 4f, 5f, 0)
             try {
@@ -67,6 +69,47 @@ class CaptureOverlayWindowTest {
             overlay.close()
         }
         assertTrue(shadow.views.isEmpty())
+    }
+
+    @Test fun aiControlsStayInTheSameWindowAndCloseStaysEnabledWhileSending() {
+        val context = RuntimeEnvironment.getApplication()
+        val shadow = Shadow.extract<ShadowWindowManagerImpl>(context.getSystemService(WindowManager::class.java))
+        val overlay = CaptureOverlayWindow(context) { error("Render should not cause a request") }
+        val blocks = listOf(TextBlock("A sentence", CropBounds(1, 2, 50, 20)))
+        val frame = CaptureFrame(FrameImage("frame.png", 100, 100), blocks, "source.app", 123)
+        val native = CaptureSession(frame, draft = CaptureDraft(blocks, "A sentence"))
+        try {
+            overlay.render(native.copy(draft = null))
+            val root = shadow.views.single() as ViewGroup
+            val buttons = root.descendants().filterIsInstance<Button>().associateBy { it.text.toString() }
+            assertEquals(View.GONE, buttons.getValue("Ask AI").visibility)
+            overlay.render(native.copy(mode = BallState.RUBBER))
+            assertEquals(View.GONE, buttons.getValue("Ask AI").visibility)
+            overlay.render(native)
+            assertEquals(View.VISIBLE, buttons.getValue("Ask AI").visibility)
+            overlay.render(native.copy(mode = BallState.RESULT))
+            assertEquals(View.VISIBLE, buttons.getValue("Ask AI").visibility)
+            val sending = native.copy(aiExpanded = true, ai = CaptureAiState.Sending)
+            overlay.render(sending)
+            assertTrue(root === shadow.views.single())
+            assertTrue(buttons.getValue("Close").isEnabled)
+            assertTrue(buttons.getValue("Cancel AI").isEnabled)
+            assertEquals(View.VISIBLE, buttons.getValue("Cancel AI").visibility)
+            assertTrue(listOf("Save", "Cancel", "Recapture", "Translate", "Explain", "Ask").none {
+                buttons.getValue(it).isEnabled
+            })
+            assertTrue(root.descendants().filterIsInstance<EditText>().none(View::isEnabled))
+            overlay.render(sending.copy(ai = CaptureAiState.Answer("translated", "chat-model")))
+            assertTrue(buttons.getValue("Save").isEnabled)
+            assertTrue(root.descendants().filterIsInstance<TextView>().any { it.text.toString() == "chat-model\ntranslated" })
+            overlay.render(sending.copy(ai = CaptureAiState.Error(LlmError.NOT_CONFIGURED)))
+            assertTrue(buttons.getValue("Save").isEnabled)
+            assertEquals(View.GONE, buttons.getValue("Retry").visibility)
+            overlay.render(sending.copy(ai = CaptureAiState.Error(LlmError.INVALID_RESPONSE)))
+            assertEquals(View.VISIBLE, buttons.getValue("Retry").visibility)
+        } finally {
+            overlay.close()
+        }
     }
 
     @Test
@@ -116,26 +159,27 @@ class CaptureOverlayWindowTest {
             override fun restore(host: android.widget.FrameLayout?) = Unit
         })
         fun root() = shadow.views.single() as ViewGroup
-        fun editor() = root().descendants().filterIsInstance<EditText>().single()
+        fun editor() = root().descendants().filterIsInstance<EditText>().single { it.hint == "Sentence" }
         fun button(label: String) = root().descendants().filterIsInstance<Button>().single { it.text == label }
         fun surface() = root().descendants().filterIsInstance<SelectionView>().single()
+        fun panel() = root().descendants().filterIsInstance<ScrollView>().single()
         try {
             runtime.ballClick(token)
             runCurrent()
             root().layout(0, 0, 400, 400)
             surface().layout(37, 53, 337, 353)
             dragOnScreen(surface(), 60, 84, 120, 90)
-            assertEquals(View.VISIBLE, (editor().parent as View).visibility)
+            assertEquals(View.VISIBLE, panel().visibility)
             assertEquals("Native words", editor().text.toString())
             assertTrue(button("Cancel").performClick())
-            assertEquals(View.GONE, (editor().parent as View).visibility)
+            assertEquals(View.GONE, panel().visibility)
             assertTrue(removed.isEmpty())
 
             dragOnScreen(surface(), 60, 84, 120, 90)
             editor().setText("Discard on recapture")
             assertTrue(button("Recapture").performClick())
             runCurrent()
-            assertEquals(View.GONE, (editor().parent as View).visibility)
+            assertEquals(View.GONE, panel().visibility)
             assertEquals(listOf("frame-1"), removed.map { it.path })
 
             runtime.ballClick(token)

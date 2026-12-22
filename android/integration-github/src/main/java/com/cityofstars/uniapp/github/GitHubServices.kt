@@ -135,7 +135,7 @@ private class GitHubAdapter(
     }
 
     private suspend fun savedPat(): String? = withContext(Dispatchers.IO) {
-        reader.readPat()?.takeUnless(String::isBlank).also { currentCoroutineContext().ensureActive() }
+        reader.read()?.takeUnless(String::isBlank).also { currentCoroutineContext().ensureActive() }
     }
 
     private fun githubRequest(pat: String): Request.Builder = Request.Builder()

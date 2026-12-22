@@ -43,7 +43,7 @@
         <item quantity="one">Pushed %1$d sentence.</item>
         <item quantity="other">Pushed %1$d sentences.</item>
     </plurals>
-    <string name="capture_record_summary">%1$s · %2$s</string>
+    <string name="capture_record_summary">%1$s 路 %2$s</string>
     <string name="capture_record_mark">Mark %1$s for push</string>
     <string name="capture_view_image">View image</string>
     <string name="capture_full_image">Full screenshot. Tap to close.</string>
@@ -64,10 +64,28 @@
         <item quantity="one">Items are permanently deleted after %1$d day.</item>
         <item quantity="other">Items are permanently deleted after %1$d days.</item>
     </plurals>
-    <string name="capture_trash_summary">Previous state: Pending · Deleted %1$s</string>
+    <string name="capture_trash_summary">Previous state: Pending 路 Deleted %1$s</string>
     <string name="capture_restore">Restore</string>
     <string name="capture_permanent_delete">Delete permanently</string>
     <string name="capture_confirm_clear">Permanently delete all items and screenshots in Trash?</string>
     <string name="capture_confirm_clear_action">Clear</string>
     <string name="capture_confirm_permanent">Permanently delete this record and its screenshot?</string>
+    <string name="capture_ai_open">Ask AI</string>
+    <string name="capture_ai_translate">Translate</string>
+    <string name="capture_ai_explain">Explain</string>
+    <string name="capture_ai_question">Custom question</string>
+    <string name="capture_ai_ask">Ask</string>
+    <string name="capture_ai_retry">Retry</string>
+    <string name="capture_ai_cancel">Cancel AI</string>
+    <string name="capture_ai_sending">Waiting for OpenCode Go…</string>
+    <string name="capture_ai_answer">%1$s\n%2$s</string>
+    <string name="capture_ai_not_configured">Add an OpenCode Go API key in UniApp Settings to use Ask AI.</string>
+    <string name="capture_ai_invalid_input">Enter a sentence and question.</string>
+    <string name="capture_ai_authentication">OpenCode Go rejected the API key.</string>
+    <string name="capture_ai_access_denied">This key does not have access to OpenCode Go.</string>
+    <string name="capture_ai_rate_limit">OpenCode Go rate limit reached.</string>
+    <string name="capture_ai_network">Could not reach OpenCode Go.</string>
+    <string name="capture_ai_timeout">OpenCode Go took too long to respond.</string>
+    <string name="capture_ai_http">OpenCode Go could not complete the request.</string>
+    <string name="capture_ai_invalid_response">OpenCode Go returned an unreadable answer.</string>
 </resources>

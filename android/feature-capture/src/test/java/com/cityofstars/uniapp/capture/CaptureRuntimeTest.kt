@@ -5,7 +5,13 @@ import android.widget.FrameLayout
 import com.cityofstars.uniapp.capture.records.CropBounds
 import com.cityofstars.uniapp.capture.records.FrameImage
 import com.cityofstars.uniapp.capture.records.NewRecord
+import com.cityofstars.uniapp.llm.LlmError
+import com.cityofstars.uniapp.llm.LlmResult
+import com.cityofstars.uniapp.llm.LlmService
+import com.cityofstars.uniapp.llm.LlmSession
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -410,7 +416,132 @@ class CaptureRuntimeTest {
         assertEquals(2, fixture.events.count { it == "screenshot" })
     }
 
-    private class Fixture(scope: TestScope) : CaptureOverlay {
+    @Test fun askAiSendsOnlyTheExactMessageAndLocksCaptureUntilAnswer() = runTest {
+        val messages = mutableListOf<String>()
+        val answers = ArrayDeque<CompletableDeferred<LlmResult>>()
+        val fixture = Fixture(this, LlmService { LlmSession { message ->
+            messages += message
+            CompletableDeferred<LlmResult>().also(answers::addLast).await()
+        } })
+        fixture.capture()
+        runCurrent()
+        fixture.select()
+        val runtime = fixture.runtime
+        runtime.expandAi()
+        runtime.askAi(AskAction.TRANSLATE)
+        runtime.askAi(AskAction.EXPLAIN)
+        runtime.askAi(AskAction.QUESTION, "Why?")
+        runtime.edit("modified")
+        runtime.select(emptyList())
+        runtime.cancelDraft()
+        runtime.recapture()
+        runtime.save()
+        runCurrent()
+        assertEquals(listOf("Sentence:\nWhole comment\n\nTask:\nTranslate this sentence."), messages)
+        assertEquals(BallState.SELECTING, fixture.visible?.mode)
+        assertEquals(CaptureAiState.Sending, fixture.visible?.ai)
+        assertEquals("Whole comment", fixture.visible?.draft?.text)
+        assertTrue(fixture.writes.isEmpty())
+
+        answers.removeFirst().complete(LlmResult.Answer("translated", "model"))
+        runCurrent()
+        assertEquals(CaptureAiState.Answer("translated", "model"), fixture.visible?.ai)
+        runtime.askAi(AskAction.EXPLAIN)
+        runCurrent()
+        assertEquals("Sentence:\nWhole comment\n\nTask:\nExplain this sentence.", messages.last())
+        answers.removeFirst().complete(LlmResult.Failed(LlmError.RATE_LIMIT))
+        runCurrent()
+        assertEquals(CaptureAiState.Error(LlmError.RATE_LIMIT), fixture.visible?.ai)
+        runtime.retryAi()
+        runCurrent()
+        assertEquals(messages[messages.lastIndex - 1], messages.last())
+        answers.removeFirst().complete(LlmResult.Answer("explained", "model"))
+        runCurrent()
+        runtime.askAi(AskAction.QUESTION, "Why?")
+        runCurrent()
+        assertEquals("Sentence:\nWhole comment\n\nQuestion:\nWhy?", messages.last())
+        answers.removeFirst().complete(LlmResult.Failed(LlmError.INVALID_INPUT))
+        runCurrent()
+        runtime.retryAi()
+        runCurrent()
+        assertEquals(4, messages.size)
+        runtime.save()
+        runCurrent()
+        assertEquals("Whole comment", fixture.writes.single().sentence)
+        assertNull(fixture.visible)
+    }
+
+    @Test fun cancelAndCloseDiscardLateResultsAndCancelKeepsTheSameExpandedSession() = runTest {
+        val late = CompletableDeferred<LlmResult>()
+        var callCount = 0
+        var sessions = 0
+        val fixture = Fixture(this, LlmService {
+            sessions++
+            LlmSession {
+                callCount++
+                if (callCount == 1) withContext(NonCancellable) { late.await() }
+                else LlmResult.Answer("new", "model")
+            }
+        })
+        fixture.capture()
+        runCurrent()
+        fixture.select()
+        val runtime = fixture.runtime
+        runtime.expandAi()
+        runtime.askAi(AskAction.EXPLAIN)
+        runCurrent()
+        runtime.cancelAi()
+        assertTrue(fixture.visible?.aiExpanded == true)
+        assertEquals(CaptureAiState.Idle, fixture.visible?.ai)
+        late.complete(LlmResult.Answer("old", "model"))
+        runCurrent()
+        assertEquals(CaptureAiState.Idle, fixture.visible?.ai)
+        runtime.askAi(AskAction.QUESTION, "Next?")
+        runCurrent()
+        assertEquals(1, sessions)
+        assertEquals(CaptureAiState.Answer("new", "model"), fixture.visible?.ai)
+        runtime.close()
+        assertNull(fixture.visible)
+    }
+
+    @Test fun lifecycleInvalidationsCancelTheActiveAsk() = runTest {
+        val invalidations: List<Fixture.() -> Unit> = listOf(
+            { runtime.close() },
+            { runtime.disconnectSource(sourceToken) },
+            { runtime.disconnectBall(ballToken) },
+            { runtime.suspendBall(ballToken) },
+            { runtime.connectSource(source()) },
+            { runtime.connectBall(ball()) },
+            { runtime.ballClick(ballToken) },
+        )
+        for (invalidate in invalidations) {
+            var cancelled = false
+            val fixture = Fixture(this, LlmService { LlmSession {
+                try {
+                    CompletableDeferred<LlmResult>().await()
+                } finally {
+                    cancelled = true
+                }
+            } })
+            fixture.capture()
+            runCurrent()
+            fixture.runtime.ballClick(fixture.ballToken)
+            fixture.runtime.region(CropBounds(1, 2, 60, 60))
+            runCurrent()
+            fixture.select()
+            assertEquals(BallState.RESULT, fixture.visible?.mode)
+            fixture.runtime.expandAi()
+            fixture.runtime.askAi(AskAction.EXPLAIN)
+            runCurrent()
+            assertEquals(CaptureAiState.Sending, fixture.visible?.ai)
+            fixture.invalidate()
+            runCurrent()
+            assertTrue(cancelled)
+            assertFalse(fixture.visible?.aiExpanded == true)
+        }
+    }
+
+    private class Fixture(scope: TestScope, llm: LlmService? = null) : CaptureOverlay {
         private var root: FrameLayout? = null
         override val ballHost: FrameLayout? get() = root.takeIf { visible != null }
         val events = mutableListOf<String>()
@@ -447,6 +578,7 @@ class CaptureRuntimeTest {
             },
             notices::add,
             { 321 },
+            llm ?: LlmService { LlmSession { LlmResult.Failed(LlmError.NOT_CONFIGURED) } },
         )
         val sourceToken = runtime.connectSource(source())
         val floating = ball()

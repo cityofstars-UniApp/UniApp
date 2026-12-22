@@ -33,7 +33,7 @@ private const val HOME = "home"
 @Composable
 internal fun UniApp(
     apps: List<SubApp>,
-    installHostRoutes: (NavGraphBuilder, () -> Unit) -> Unit = { _, _ -> },
+    installHostRoutes: ((NavGraphBuilder, (String) -> Unit, () -> Unit) -> Unit)? = null,
 ) {
     val registry = remember(apps) { SubAppRegistry(apps.map { it.entry }, HOME) }
     val presentation = remember(apps) { apps.associateBy { it.entry.id } }
@@ -43,14 +43,18 @@ internal fun UniApp(
     UniAppTheme {
         NavHost(navController = nav, startDestination = HOME) {
             composable(HOME) {
-                HomeScreen(registry.entries, { entry -> presentation.getValue(entry.id).supportingText() }) { entry ->
+                HomeScreen(
+                    registry.entries,
+                    { entry -> presentation.getValue(entry.id).supportingText() },
+                    onSettings = installHostRoutes?.let { { navigate(SETTINGS) } },
+                ) { entry ->
                     navigate(entry.entryRoute)
                 }
             }
             for (app in apps) {
                 app.install(this, app.entry.entryRoute, navigate, back)
             }
-            installHostRoutes(this, back)
+            installHostRoutes?.invoke(this, navigate, back)
         }
     }
 }

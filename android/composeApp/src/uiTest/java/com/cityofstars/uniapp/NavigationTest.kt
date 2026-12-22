@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -62,7 +63,8 @@ class NavigationTest {
 
     private fun assertHome() {
         compose.onNodeWithText("My apps").assertIsDisplayed()
-        val cards = compose.onAllNodes(hasClickAction())
+        compose.onNode(hasClickAction() and hasText("Settings")).assertIsDisplayed()
+        val cards = compose.onAllNodes(hasClickAction() and hasText("Available"))
         cards.assertCountEquals(3)
         cards[0].assertTextContains("Sample")
         cards[1].assertTextContains("Capture")

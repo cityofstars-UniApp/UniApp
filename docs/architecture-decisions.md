@@ -1,7 +1,7 @@
 # UniApp Architecture Decisions — Host Foundation
 
 > Version: v2.2 (2026-11-25) | Companion: [mvp-requirements.md](mvp-requirements.md)
-> Scope: The Android host and its module boundaries for Sample, Capture, SentenceVocab, and the native GitHub companion services.
+> Scope: The Android host and its module boundaries for Sample, Capture, SentenceVocab, and the native GitHub and OpenCode Go integrations.
 
 ## 1. Selection conclusions
 
@@ -34,12 +34,13 @@ UniApp/
     ├── feature-capture/
     ├── feature-webview/
     ├── core-credentials/
-    └── integration-github/
+    ├── integration-github/
+    └── integration-llm/
 ```
 
-[Gradle settings](../settings.gradle.kts) map the seven project names directly to their directories. See the [module and source map](architecture.md) for ownership and entry points. The shared contract layer is a plain Android library.
+[Gradle settings](../settings.gradle.kts) map the project names directly to their directories. See the [module and source map](architecture.md) for ownership and entry points. The shared contract layer is a plain Android library.
 
-**Dependency direction** is from `:composeApp` to the three feature modules, the two companion service modules and `:shared`. The feature modules and `:core-credentials` depend on `:shared`. `:integration-github` depends on `:shared` and `:core-credentials`.
+**Dependency direction** is from the host to its features and native integrations. Features and `:core-credentials` depend on `:shared`. The Capture LLM dependency runs from `:feature-capture` → `:integration-llm` → `:shared`. Both integration modules also depend on `:core-credentials`.
 
 - The assembly registers the entries and installs the routes. The home screen and navigation consume those registrations.
 - Feature modules depend on UI-free contracts. The assembly supplies the concrete capabilities each route needs, including the Gist adapter for Capture and the start URL for SentenceVocab.
@@ -47,13 +48,9 @@ UniApp/
 
 **Entry integration** uses `SubAppEntry` for UI-free metadata (ID, display name and route). The assembly invokes each feature's typed Compose integration API.
 
-**Where shared business capabilities are planned (LLM as the example)**. The foundation `:shared` holds only host-necessary contracts and services, **no business capabilities**. Capabilities like LLM that "multiple sub-apps might share" follow the rule of three:
+**LLM capability**. `:integration-llm` owns the public LLM contracts and the OpenCode Go protocol. Capture uses the text-only session service. The provider endpoint, credentials, and settings access stay behind the service boundary. `:shared` holds UI-free host contracts.
 
-1. The first user appears → the capability is **hard-coded inside that user's own feature module** (no new module);
-2. A second user appears → create the `:integration-llm` module and sink the capability out of the first module; the interface lives in that integration module, never in `:shared` (keeping the foundation from fattening on business capabilities);
-3. Credential implementations belong in `:core-credentials`. Credential configuration and status contracts in `:shared` expose masked values. The host composition root supplies restricted plaintext access to native integrations that require it. HTTP dependencies stay outside `:shared`.
-
-Dependency direction: `:feature-a ──► :integration-llm ──► :shared`. Integration modules are peers of feature modules (both are library modules); integration never depends on any feature.
+**Credentials**. `:core-credentials` stores encrypted provider credentials under separate entries. The composition root supplies each native integration with a reader bound to its own provider. Settings receives save, removal, and masked status operations.
 
 Feature libraries own screens or containers that the host can mount. Integration libraries implement capabilities invoked through typed contracts. All module dependencies resolve at build time.
 
@@ -106,7 +103,7 @@ The WebView tier treats hosted content as untrusted. The host exposes zero nativ
 
 ## 8. Guardrails (matter more than the architecture)
 
-1. **Extract on actual reuse**: implement a first need in its owning module; evaluate extraction only when a second real user appears. Host-generic services go to `:shared`, shared business capabilities to `:integration-*`; code never auto-sinks into the foundation.
+1. **Keep capabilities with their owners**. Native integration modules own provider protocols and contracts. Shared host contracts live in `:shared`.
 2. **No empty modules**: add modules when they own an implemented capability with a defined boundary.
 3. **One application**. Register Sample, Capture and SentenceVocab in the host. Each route uses the same Activity and navigation graph.
 4. **Central assembly, isolated internals**: integration changes are confined to module declarations, dependencies, and the assembly list; the generic host UI and shared services never follow business changes.

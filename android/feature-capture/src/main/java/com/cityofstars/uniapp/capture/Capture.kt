@@ -21,6 +21,7 @@ import com.cityofstars.uniapp.capture.records.RecordRepository
 import com.cityofstars.uniapp.capture.records.RecordsScreen
 import com.cityofstars.uniapp.capture.records.RecordDetailScreen
 import com.cityofstars.uniapp.capture.records.TrashScreen
+import com.cityofstars.uniapp.llm.LlmService
 import com.cityofstars.uniapp.shared.GistCreateService
 import com.cityofstars.uniapp.shared.SubAppEntry
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,7 @@ class Capture(
     private val retentionDays: Flow<Int>,
     gistCreateService: GistCreateService,
     isNetworkAvailable: () -> Boolean,
+    llm: LlmService,
 ) {
     private val appContext = context.applicationContext
     private val serviceIntent = Intent(appContext, FloatingBallService::class.java)
@@ -54,7 +56,7 @@ class Capture(
     private val runtime: CaptureRuntime by lazy {
         CaptureRuntime(
             captureScope, images, CaptureOverlayWindow(appContext) { runtime },
-            RegionOcr()::recognize, { records.create(it) }, ::showCaptureNotice,
+            RegionOcr()::recognize, { records.create(it) }, ::showCaptureNotice, llm = llm,
         )
     }
     val pendingCount: Flow<Int?> = records.pendingCount

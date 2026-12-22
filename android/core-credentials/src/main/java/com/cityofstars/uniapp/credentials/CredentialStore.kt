@@ -5,11 +5,12 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.cityofstars.uniapp.shared.CredentialConfigService
+import com.cityofstars.uniapp.shared.CredentialProvider
 import com.cityofstars.uniapp.shared.CredentialStatus
 import java.io.IOException
 import java.security.GeneralSecurityException
 
-/** Plaintext access is reserved for the host composition root and native GitHub adapter. */
+/** Plaintext access is reserved for the host composition root and native provider adapters. */
 @RequiresOptIn(message = "Plaintext credential access is restricted to native service assembly and integration")
 @Retention(AnnotationRetention.BINARY)
 annotation class RestrictedCredentialAccess
@@ -17,48 +18,53 @@ annotation class RestrictedCredentialAccess
 @RestrictedCredentialAccess
 fun interface CredentialReader {
     @Throws(IOException::class)
-    fun readPat(): String?
+    fun read(): String?
 }
 
-class CredentialStore internal constructor(prefs: () -> SharedPreferences) : CredentialConfigService {
+class CredentialStore internal constructor(prefs: () -> SharedPreferences) {
     private val preferences by lazy(prefs)
 
-    override fun savePat(pat: String): Boolean {
-        if (pat.isBlank()) return false
+    fun configuration(provider: CredentialProvider): CredentialConfigService = object : CredentialConfigService {
+        override fun save(value: String): Boolean = this@CredentialStore.save(provider, value)
+        override fun delete() = this@CredentialStore.delete(provider)
+        override fun status(): CredentialStatus = this@CredentialStore.status(provider)
+    }
+
+    private fun save(provider: CredentialProvider, value: String): Boolean {
+        if (value.isBlank()) return false
         credentialAccess {
-            if (!preferences.edit().putString(PAT_KEY, pat).commit()) {
+            if (!preferences.edit().putString(provider.entry, value).commit()) {
                 throw IOException()
             }
         }
         return true
     }
 
-    override fun deletePat() {
+    private fun delete(provider: CredentialProvider) {
         credentialAccess {
-            if (preferences.contains(PAT_KEY) && !preferences.edit().remove(PAT_KEY).commit()) {
+            if (preferences.contains(provider.entry) && !preferences.edit().remove(provider.entry).commit()) {
                 throw IOException()
             }
         }
     }
 
-    override fun patStatus(): CredentialStatus = readPat()?.let { pat ->
-        val masked = if (pat.length <= 8) {
-            "*".repeat(pat.length)
+    private fun status(provider: CredentialProvider): CredentialStatus = read(provider)?.let { value ->
+        val masked = if (value.length <= 8) {
+            "*".repeat(value.length)
         } else {
-            pat.take(4) + "*".repeat(pat.length - 8) + pat.takeLast(4)
+            value.take(4) + "*".repeat(value.length - 8) + value.takeLast(4)
         }
         CredentialStatus.Configured(masked)
     } ?: CredentialStatus.NotConfigured
 
     @RestrictedCredentialAccess
-    fun asReader(): CredentialReader = CredentialReader(::readPat)
+    fun asReader(provider: CredentialProvider): CredentialReader = CredentialReader { read(provider) }
 
-    private fun readPat(): String? = credentialAccess {
-        preferences.getString(PAT_KEY, null)?.takeUnless(String::isBlank)
+    private fun read(provider: CredentialProvider): String? = credentialAccess {
+        preferences.getString(provider.entry, null)?.takeUnless(String::isBlank)
     }
 
     companion object {
-        private const val PAT_KEY = "pat"
         private const val PREFS_NAME = "github_credentials"
 
         @RestrictedCredentialAccess
@@ -80,14 +86,20 @@ class CredentialStore internal constructor(prefs: () -> SharedPreferences) : Cre
     }
 }
 
+private val CredentialProvider.entry: String
+    get() = when (this) {
+        CredentialProvider.GITHUB_PAT -> "pat"
+        CredentialProvider.OPENCODE_GO_API_KEY -> "opencode_go_api_key"
+    }
+
 private inline fun <T> credentialAccess(block: () -> T): T {
     try {
         return block()
     } catch (_: IOException) {
-        throw IOException("GitHub credential storage is unavailable")
+        throw IOException("Credential storage is unavailable")
     } catch (_: GeneralSecurityException) {
-        throw IOException("GitHub credential storage is unavailable")
+        throw IOException("Credential storage is unavailable")
     } catch (_: SecurityException) {
-        throw IOException("GitHub credential storage is unavailable")
+        throw IOException("Credential storage is unavailable")
     }
 }

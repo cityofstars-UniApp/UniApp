@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.text.method.ScrollingMovementMethod
 import android.hardware.display.DisplayManager
 import android.view.Display
 import android.view.Gravity
@@ -18,8 +19,11 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
 import com.cityofstars.uniapp.capture.records.CropBounds
+import com.cityofstars.uniapp.llm.LlmError
 
 internal class CaptureOverlayWindow(context: Context, private val runtime: () -> CaptureRuntime) : CaptureOverlay {
     private val windowContext by lazy {
@@ -50,7 +54,7 @@ internal class CaptureOverlayWindow(context: Context, private val runtime: () ->
     }
 
     private fun dismissKeyboard() {
-        controls?.editor?.let { editor ->
+        (root?.findFocus() as? EditText)?.let { editor ->
             if (editor.hasFocus()) {
                 windowContext.getSystemService(InputMethodManager::class.java)
                     .hideSoftInputFromWindow(editor.windowToken, 0)
@@ -87,7 +91,9 @@ internal class CaptureOverlayWindow(context: Context, private val runtime: () ->
 
     private inner class Controls(window: FrameLayout) {
         private val surface = SelectionView(windowContext, runtime)
-        private val close = button(R.string.capture_overlay_close) { runtime().close() }
+        private val close = button(R.string.capture_overlay_close) { runtime().close() }.apply {
+            translationZ = 4f * resources.displayMetrics.density
+        }
         private val save = button(R.string.capture_record_save) { runtime().save() }
         private val cancel = button(R.string.capture_cancel) { runtime().cancelDraft() }
         private val recapture = button(R.string.capture_overlay_recapture) { runtime().recapture() }
@@ -96,17 +102,48 @@ internal class CaptureOverlayWindow(context: Context, private val runtime: () ->
             minLines = 2
             maxLines = 4
         }
-        private val panel = LinearLayout(windowContext).apply {
+        private val expandAi = button(R.string.capture_ai_open) { runtime().expandAi() }
+        private val translate = button(R.string.capture_ai_translate) { runtime().askAi(AskAction.TRANSLATE) }
+        private val explain = button(R.string.capture_ai_explain) { runtime().askAi(AskAction.EXPLAIN) }
+        private val question = EditText(windowContext).apply {
+            setHint(R.string.capture_ai_question)
+            maxLines = 2
+        }
+        private val ask = button(R.string.capture_ai_ask) { runtime().askAi(AskAction.QUESTION, question.text.toString()) }
+        private val retryAi = button(R.string.capture_ai_retry) { runtime().retryAi() }
+        private val cancelAi = button(R.string.capture_ai_cancel) { runtime().cancelAi() }
+        private val answer = TextView(windowContext).apply {
+            setTextColor(Color.BLACK)
+            maxLines = 6
+            movementMethod = ScrollingMovementMethod()
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        private val aiPanel = LinearLayout(windowContext).apply {
             orientation = LinearLayout.VERTICAL
+            addView(actionRow(translate, explain))
+            addView(question)
+            addView(actionRow(ask, cancelAi))
+            addView(answer)
+            addView(retryAi)
+        }
+        private val panel = ScrollView(windowContext).apply {
+            isClickable = true
             setBackgroundColor(Color.WHITE)
-            addView(editor)
             addView(LinearLayout(windowContext).apply {
-                for (button in listOf(save, cancel, recapture)) {
-                    addView(button, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                }
+                orientation = LinearLayout.VERTICAL
+                addView(editor)
+                addView(actionRow(save, cancel, recapture))
+                addView(expandAi)
+                addView(aiPanel)
             })
         }
         private var updating = false
+
+        private fun actionRow(vararg buttons: Button) = LinearLayout(windowContext).apply {
+            for (button in buttons) {
+                addView(button, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+        }
 
         init {
             window.addView(surface, FrameLayout.LayoutParams(-1, -1))
@@ -122,12 +159,14 @@ internal class CaptureOverlayWindow(context: Context, private val runtime: () ->
                 closeParams.rightMargin = safe.right
                 panelParams.leftMargin = safe.left
                 panelParams.rightMargin = safe.right
+                panelParams.topMargin = safe.top + close.measuredHeight
                 panelParams.bottomMargin = maxOf(safe.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
                 close.layoutParams = closeParams
                 panel.layoutParams = panelParams
                 insets
             }
             editor.doAfterTextChanged { if (!updating) runtime().edit(it.toString()) }
+            question.doAfterTextChanged { ask.isEnabled = question.isEnabled && !it.isNullOrBlank() }
             window.requestFocus()
         }
 
@@ -141,13 +180,40 @@ internal class CaptureOverlayWindow(context: Context, private val runtime: () ->
                 editor.setSelection(draft.text.length)
                 updating = false
             }
-            val enabled = !session.saving && !session.busy
+            val enabled = !session.actionsLocked
             editor.isEnabled = enabled
             close.isEnabled = !session.saving
             cancel.isEnabled = enabled
             recapture.isEnabled = enabled
             save.isEnabled = session.canSave
-            if (draft == null || session.saving) dismissKeyboard()
+            renderAi(session, enabled)
+            if (draft == null || !enabled) dismissKeyboard()
+        }
+
+        private fun renderAi(session: CaptureSession, enabled: Boolean) {
+            expandAi.visibility = if (session.canAsk && !session.aiExpanded) View.VISIBLE else View.GONE
+            expandAi.isEnabled = enabled
+            aiPanel.visibility = if (session.aiExpanded) View.VISIBLE else View.GONE
+            if (!session.aiExpanded && question.text.isNotEmpty()) question.text.clear()
+            translate.isEnabled = enabled
+            explain.isEnabled = enabled
+            question.isEnabled = enabled
+            ask.isEnabled = enabled && question.text.isNotBlank()
+            retryAi.isEnabled = enabled
+            val state = session.ai
+            cancelAi.visibility = if (state == CaptureAiState.Idle) View.GONE else View.VISIBLE
+            retryAi.visibility = if (state is CaptureAiState.Error && state.error.isRetryable) View.VISIBLE else View.GONE
+            val status = when (state) {
+                CaptureAiState.Idle -> ""
+                CaptureAiState.Sending -> windowContext.getString(R.string.capture_ai_sending)
+                is CaptureAiState.Answer -> windowContext.getString(R.string.capture_ai_answer, state.model, state.text)
+                is CaptureAiState.Error -> windowContext.getString(state.error.messageResource())
+            }
+            if (answer.text.toString() != status) {
+                answer.text = status
+                answer.scrollTo(0, 0)
+            }
+            answer.visibility = if (status.isEmpty()) View.GONE else View.VISIBLE
         }
     }
 
@@ -178,6 +244,7 @@ internal class SelectionView(context: Context, private val runtime: () -> Captur
     fun render(next: CaptureSession) {
         val previous = session
         if (next.frame !== previous?.frame || next.mode != previous.mode || next.blocks !== previous.blocks ||
+            (next.actionsLocked && !previous.actionsLocked) ||
             (pointer == null && previous.draft != null && next.draft == null)
         ) {
             gesture = SelectionGesture(next.blocks, next.mode == BallState.RESULT)
@@ -219,7 +286,7 @@ internal class SelectionView(context: Context, private val runtime: () -> Captur
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val current = session ?: return true
-        if (current.saving || current.busy) return true
+        if (current.actionsLocked) return true
         val rubber = current.mode == BallState.RUBBER
         getLocationOnScreen(origin)
         when (event.actionMasked) {
@@ -267,4 +334,16 @@ internal class SelectionView(context: Context, private val runtime: () -> Captur
         invalidate()
         return true
     }
+}
+
+private fun LlmError.messageResource() = when (this) {
+    LlmError.NOT_CONFIGURED -> R.string.capture_ai_not_configured
+    LlmError.INVALID_INPUT -> R.string.capture_ai_invalid_input
+    LlmError.AUTHENTICATION -> R.string.capture_ai_authentication
+    LlmError.ACCESS_DENIED -> R.string.capture_ai_access_denied
+    LlmError.RATE_LIMIT -> R.string.capture_ai_rate_limit
+    LlmError.NETWORK -> R.string.capture_ai_network
+    LlmError.TIMEOUT -> R.string.capture_ai_timeout
+    LlmError.HTTP -> R.string.capture_ai_http
+    LlmError.INVALID_RESPONSE -> R.string.capture_ai_invalid_response
 }
