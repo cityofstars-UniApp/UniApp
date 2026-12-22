@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -66,7 +67,7 @@ class RecordScreensTest {
 
         awaitText("A pending sentence")
         compose.onNodeWithText("Push").assertIsNotEnabled()
-        compose.onNodeWithText("com.example.reader", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("com.example.reader · ", substring = true).assertIsDisplayed()
         compose.onNodeWithText("View image").performClick()
         val imageDescription = "Full screenshot. Tap to close."
         compose.waitUntil(5_000) {
@@ -311,6 +312,8 @@ class RecordScreensTest {
 
         awaitText("Items are permanently deleted after 12 days.")
         awaitText("Restore me")
+        compose.onAllNodesWithText("Previous state: Pending · Deleted ", substring = true)
+            .assertCountEquals(2)
         compose.onAllNodesWithText("Restore").onFirst().performClick()
         compose.waitUntil(5_000) { runBlocking { records.listPending().size == 1 } }
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Delete permanently").fetchSemanticsNodes().size == 1 }

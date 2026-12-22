@@ -43,7 +43,7 @@
         <item quantity="one">Pushed %1$d sentence.</item>
         <item quantity="other">Pushed %1$d sentences.</item>
     </plurals>
-    <string name="capture_record_summary">%1$s 路 %2$s</string>
+    <string name="capture_record_summary">%1$s · %2$s</string>
     <string name="capture_record_mark">Mark %1$s for push</string>
     <string name="capture_view_image">View image</string>
     <string name="capture_full_image">Full screenshot. Tap to close.</string>
@@ -64,7 +64,7 @@
         <item quantity="one">Items are permanently deleted after %1$d day.</item>
         <item quantity="other">Items are permanently deleted after %1$d days.</item>
     </plurals>
-    <string name="capture_trash_summary">Previous state: Pending 路 Deleted %1$s</string>
+    <string name="capture_trash_summary">Previous state: Pending · Deleted %1$s</string>
     <string name="capture_restore">Restore</string>
     <string name="capture_permanent_delete">Delete permanently</string>
     <string name="capture_confirm_clear">Permanently delete all items and screenshots in Trash?</string>

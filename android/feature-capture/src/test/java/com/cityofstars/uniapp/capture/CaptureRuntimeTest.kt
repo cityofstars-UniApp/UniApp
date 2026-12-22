@@ -9,9 +9,10 @@ import com.cityofstars.uniapp.llm.LlmError
 import com.cityofstars.uniapp.llm.LlmResult
 import com.cityofstars.uniapp.llm.LlmService
 import com.cityofstars.uniapp.llm.LlmSession
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -471,15 +472,15 @@ class CaptureRuntimeTest {
         assertNull(fixture.visible)
     }
 
-    @Test fun cancelAndCloseDiscardLateResultsAndCancelKeepsTheSameExpandedSession() = runTest {
-        val late = CompletableDeferred<LlmResult>()
+    @Test fun cancelAllowsAnImmediateAskAndDiscardsThePreviousRequestLateAnswer() = runTest {
+        lateinit var late: Continuation<LlmResult>
         var callCount = 0
         var sessions = 0
         val fixture = Fixture(this, LlmService {
             sessions++
             LlmSession {
                 callCount++
-                if (callCount == 1) withContext(NonCancellable) { late.await() }
+                if (callCount == 1) suspendCoroutine { late = it }
                 else LlmResult.Answer("new", "model")
             }
         })
@@ -493,13 +494,19 @@ class CaptureRuntimeTest {
         runtime.cancelAi()
         assertTrue(fixture.visible?.aiExpanded == true)
         assertEquals(CaptureAiState.Idle, fixture.visible?.ai)
-        late.complete(LlmResult.Answer("old", "model"))
-        runCurrent()
-        assertEquals(CaptureAiState.Idle, fixture.visible?.ai)
-        runtime.askAi(AskAction.QUESTION, "Next?")
-        runCurrent()
-        assertEquals(1, sessions)
-        assertEquals(CaptureAiState.Answer("new", "model"), fixture.visible?.ai)
+        val expected = CaptureAiState.Answer("new", "model")
+        try {
+            runtime.askAi(AskAction.QUESTION, "Next?")
+            assertEquals(CaptureAiState.Sending, fixture.visible?.ai)
+            runCurrent()
+            assertEquals(2, callCount)
+            assertEquals(1, sessions)
+            assertEquals(expected, fixture.visible?.ai)
+        } finally {
+            late.resume(LlmResult.Answer("old", "model"))
+            runCurrent()
+        }
+        assertEquals(expected, fixture.visible?.ai)
         runtime.close()
         assertNull(fixture.visible)
     }
