@@ -5,8 +5,8 @@ Start with the [build setup](development.md). Run these checks from the reposito
 ## Local tests
 
 ```powershell
-.\gradlew.bat :shared:testDebugUnitTest :composeApp:testDebugUnitTest :feature-sample:testDebugUnitTest :feature-capture:testDebugUnitTest :feature-webview:testDebugUnitTest :core-credentials:testDebugUnitTest :integration-github:testDebugUnitTest
-.\gradlew.bat :composeApp:lintDebug :feature-sample:lintDebug :feature-capture:lintDebug :feature-webview:lintDebug :shared:lintDebug :core-credentials:lintDebug :integration-github:lintDebug
+.\gradlew.bat :shared:testDebugUnitTest :composeApp:testDebugUnitTest :feature-sample:testDebugUnitTest :feature-capture:testDebugUnitTest :feature-webview:testDebugUnitTest :core-credentials:testDebugUnitTest :integration-github:testDebugUnitTest :integration-llm:testDebugUnitTest
+.\gradlew.bat :composeApp:lintDebug :feature-sample:lintDebug :feature-capture:lintDebug :feature-webview:lintDebug :shared:lintDebug :core-credentials:lintDebug :integration-github:lintDebug :integration-llm:lintDebug
 ```
 
 The [registry suite](../android/shared/src/test/java/com/cityofstars/uniapp/shared/SubAppRegistryTest.kt) covers an empty list, a snapshot of one entry, duplicate IDs and routes, the reserved home route and blank metadata. The app runs the [Compose tests](../android/composeApp/src/uiTest/java/com/cityofstars/uniapp/NavigationTest.kt) with Robolectric. The [host build script](../android/composeApp/build.gradle.kts) assigns the same UI sources to `testDebug` and `androidTest`.
@@ -22,6 +22,8 @@ Run the Capture push tests to verify the payload, batch outcomes, pending-list c
 ```
 
 The GitHub adapter suite uses a loopback MockWebServer and fake credentials to check request counts, protocol, result mapping and cancellation. An interceptor supplies offline responses for the production endpoint test. The host JVM and Robolectric tests cover save ordering, asynchronous status updates, storage failures, stale validation, and the masked Settings UI. The credential store unit tests exercise status and persistence behavior using ordinary preferences.
+
+The OpenCode Go adapter suite uses a loopback MockWebServer and fake credentials to verify usage, model catalog filtering, chat payloads, cancellation and request counts. The Capture and host suites cover Ask AI lifecycle and Settings with injected fakes. The live OpenCode Go emulator smoke is a separate manual check.
 
 ## Device tests
 

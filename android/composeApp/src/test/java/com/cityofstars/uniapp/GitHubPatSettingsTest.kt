@@ -1,6 +1,7 @@
 package com.cityofstars.uniapp
 
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -180,15 +181,17 @@ class GitHubPatSettingsTest {
     ) {
         val flow = PatSaveFlow(credentials, validator)
         compose.runOnUiThread {
-            compose.activity.setContent { UniAppTheme { GitHubPatSettings(credentials, flow, statusDispatcher) } }
+            compose.activity.setContent {
+                UniAppTheme { Column { GitHubPatSettings(credentials, flow, statusDispatcher) } }
+            }
         }
     }
 
     private fun withStatus(
         credentials: CredentialConfigService,
-        status: () -> CredentialStatus,
+        readStatus: () -> CredentialStatus,
     ): CredentialConfigService = object : CredentialConfigService by credentials {
-        override fun patStatus(): CredentialStatus = status()
+        override fun status(): CredentialStatus = readStatus()
     }
 
     private fun takeStatusRead(dispatcher: QueuedStatusDispatcher): Runnable {

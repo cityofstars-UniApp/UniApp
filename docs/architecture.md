@@ -4,12 +4,13 @@ UniApp ships a single APK. All application modules, resources and tests live in 
 
 | Module | Owns | Project dependencies |
 | --- | --- | --- |
-| [`:composeApp`](../android/composeApp/) | Application composition root, Activity, theme, home cards, Settings and navigation | `:shared`, `:feature-sample`, `:feature-capture`, `:feature-webview`, `:core-credentials`, `:integration-github` |
+| [`:composeApp`](../android/composeApp/) | Application composition root, Activity, theme, home cards, Settings and navigation | `:shared`, `:feature-sample`, `:feature-capture`, `:feature-webview`, `:core-credentials`, `:integration-github`, `:integration-llm` |
 | [`:shared`](../android/shared/) | Entry metadata, registration checks and UI-free credential and GitHub contracts | None |
-| [`:core-credentials`](../android/core-credentials/) | Keystore-backed GitHub token storage and masking, restricted credential reader | `:shared` |
+| [`:core-credentials`](../android/core-credentials/) | Keystore-backed provider credentials, masking and provider-bound restricted readers | `:shared` |
 | [`:integration-github`](../android/integration-github/) | Saved-token validation and minimal Gist creation | `:shared`, `:core-credentials` |
+| [`:integration-llm`](../android/integration-llm/) | OpenCode Go validation, model catalog, single-shot chat and typed LLM contracts | `:shared`, `:core-credentials` |
 | [`:feature-sample`](../android/feature-sample/) | Public entry and installer, private screen | `:shared` |
-| [`:feature-capture`](../android/feature-capture/) | Capture controls, Android services, record screens, Capture Room database, private screenshots and sentence batch pushes | `:shared` |
+| [`:feature-capture`](../android/feature-capture/) | Capture controls, Android services, record screens, Capture Room database, private screenshots, sentence batch pushes and Ask AI | `:shared`, `:integration-llm` |
 | [`:feature-webview`](../android/feature-webview/) | HTTPS navigation, loading and recovery, and the embedded system WebView lifecycle | `:shared` |
 
 ## Trace a home card
@@ -28,6 +29,12 @@ The assembly supplies SentenceVocab's fixed start URL, connectivity check and Ba
 The host Settings route owns GitHub token entry. [Assembly.kt](../android/composeApp/src/main/java/com/cityofstars/uniapp/Assembly.kt) supplies the screen with the configuration contract and the save-and-validate flow. It supplies the GitHub adapter with the credential reader and passes the adapter's create-only Gist contract and a network availability check to Capture. The adapter validates with one read-only request after the token is stored. The APK excludes encrypted credential preferences, screenshots, and the Capture database files from backup and device transfer.
 
 Capture's pending list invokes [PushService](../android/feature-capture/src/main/java/com/cityofstars/uniapp/capture/push/PushService.kt) when the user taps **Push**. Capture takes one snapshot of marked pending records and sends sentence and source metadata in one JSON file in a secret Gist. After the adapter confirms HTTP 201, Capture deletes each snapshot record and its local screenshot through the record store.
+
+## Settings and Ask AI
+
+Home and Capture open the same host Settings hub for Capture retention and the GitHub and LLM integration pages. HostSettings stores the OpenCode Go model ID and system prompt. The assembly supplies current settings and a provider-bound key reader to OpenCode Go, and injects the text-only LLM service into Capture.
+
+The existing Capture result overlay sends the current sentence and the chosen instruction or question when the user asks. The session ID, request state and answer live in the overlay session. Capture saves its regular sentence and screenshot record through the same repository.
 
 ## Connect a feature
 

@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -57,6 +58,7 @@ internal fun UniAppTheme(content: @Composable () -> Unit) {
 internal fun HomeScreen(
     entries: List<SubAppEntry>,
     supportingText: @Composable (SubAppEntry) -> String?,
+    onSettings: (() -> Unit)?,
     onOpen: (SubAppEntry) -> Unit,
 ) {
     Scaffold { padding ->
@@ -72,7 +74,10 @@ internal fun HomeScreen(
                 ) {
                     Image(painterResource(R.drawable.ic_uniapp), contentDescription = null)
                     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold)
+                        fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if (onSettings != null) {
+                        TextButton(onClick = onSettings) { Text(stringResource(R.string.settings_title)) }
+                    }
                 }
                 Text(stringResource(R.string.my_apps), style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))

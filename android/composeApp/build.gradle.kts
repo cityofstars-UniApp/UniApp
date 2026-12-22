@@ -35,6 +35,7 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation(project(":integration-llm"))
     implementation(project(":shared"))
     implementation(project(":feature-sample"))
     implementation(project(":feature-capture"))

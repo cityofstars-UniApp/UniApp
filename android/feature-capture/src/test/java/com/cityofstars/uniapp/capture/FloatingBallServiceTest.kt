@@ -16,9 +16,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import com.cityofstars.uniapp.capture.records.CropBounds
 import com.cityofstars.uniapp.capture.records.FrameImage
 import kotlinx.coroutines.CoroutineScope
@@ -117,8 +119,15 @@ class FloatingBallServiceTest {
         assertEquals((initialY + insets.top + 40).toFloat(), ball.y)
         assertEquals(0xC41E88E5.toInt(), ball.backgroundColor())
         drag(root, x = 0f, startX = 40f, startY = 20f)
-        val panel = root.getChildAt(2) as LinearLayout
+        val scroll = root.getChildAt(2) as ScrollView
+        val panel = scroll.getChildAt(0) as LinearLayout
         assertEquals("Native text", (panel.getChildAt(0) as EditText).text.toString())
+        val askAi = (0 until panel.childCount).map(panel::getChildAt).filterIsInstance<Button>()
+            .single { it.text == "Ask AI" }
+        assertTrue(askAi.performClick())
+        assertEquals(View.GONE, askAi.visibility)
+        assertSame(ball, root.getChildAt(root.childCount - 1))
+        assertEquals(BallState.SELECTING.color, ball.backgroundColor())
         drag(root, x = 0f, startX = ball.x + ball.width / 2f, startY = ball.y + ball.height / 2f)
         assertEquals(0xC4E65100.toInt(), ball.backgroundColor())
 
