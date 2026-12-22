@@ -340,7 +340,9 @@ internal class CaptureRuntime(
 
     private fun cancelAiRequest() {
         aiRevision++
-        aiJob?.cancel()
+        val cancelled = aiJob
+        aiJob = null
+        cancelled?.cancel()
         retryMessage = null
     }
 

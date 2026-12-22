@@ -142,6 +142,13 @@ class OpenCodeGoTest {
         assertEquals(cases.size + 4, server.requestCount)
     }
 
+    @Test fun derivedClientUsesTheCallBudgetForReadsAndWrites() {
+        val client = provider(timeout = 42_000).client
+        assertEquals(42_000, client.callTimeoutMillis)
+        assertEquals(42_000, client.readTimeoutMillis)
+        assertEquals(42_000, client.writeTimeoutMillis)
+    }
+
     @Test fun callTimeoutAndIoFailureAreDistinct() = runBlocking {
         val adapter = provider(timeout = 1_000)
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))

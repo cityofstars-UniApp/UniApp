@@ -38,7 +38,7 @@ class OpenCodeGo @RestrictedCredentialAccess internal constructor(
     private val baseUrl: HttpUrl,
     callTimeoutMillis: Long = 60_000,
 ) : LlmService, LlmCatalog, LlmKeyValidator {
-    private val client = http.newBuilder()
+    internal val client = http.newBuilder()
         .authenticator(Authenticator.NONE)
         .proxyAuthenticator(Authenticator.NONE)
         .retryOnConnectionFailure(false)
@@ -46,6 +46,8 @@ class OpenCodeGo @RestrictedCredentialAccess internal constructor(
         .followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .callTimeout(callTimeoutMillis, TimeUnit.MILLISECONDS)
+        .readTimeout(callTimeoutMillis, TimeUnit.MILLISECONDS)
+        .writeTimeout(callTimeoutMillis, TimeUnit.MILLISECONDS)
         .cache(null)
         .apply {
             interceptors().clear()
