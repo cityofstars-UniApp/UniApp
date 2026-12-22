@@ -3,6 +3,7 @@ package com.cityofstars.uniapp.llm
 import com.cityofstars.uniapp.credentials.CredentialReader
 import com.cityofstars.uniapp.credentials.RestrictedCredentialAccess
 import java.io.IOException
+import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +12,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.Dns
 import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import okhttp3.HttpUrl
@@ -140,6 +142,32 @@ class OpenCodeGoTest {
         key = "invalid\nheader"
         assertEquals(LlmResult.Failed(LlmError.AUTHENTICATION), session.ask("test"))
         assertEquals(cases.size + 4, server.requestCount)
+    }
+
+    @Test fun dnsPrefersIpv4AndPreservesOrderWithinEachAddressFamily() {
+        val firstIpv6 = InetAddress.getByName("2001:db8::2")
+        val secondIpv6 = InetAddress.getByName("2001:db8::1")
+        val firstIpv4 = InetAddress.getByName("192.0.2.2")
+        val secondIpv4 = InetAddress.getByName("192.0.2.1")
+        val inheritedDns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                assertEquals("opencode.ai", hostname)
+                return listOf(firstIpv6, firstIpv4, secondIpv6, secondIpv4)
+            }
+        }
+        val client = provider(OkHttpClient.Builder().dns(inheritedDns).build()).client
+
+        assertEquals(listOf(firstIpv4, secondIpv4, firstIpv6, secondIpv6), client.dns.lookup("opencode.ai"))
+    }
+
+    @Test fun dnsKeepsIpv6OnlyResultsInResolverOrder() {
+        val addresses = listOf(InetAddress.getByName("2001:db8::2"), InetAddress.getByName("2001:db8::1"))
+        val inheritedDns = object : Dns {
+            override fun lookup(hostname: String) = addresses
+        }
+        val client = provider(OkHttpClient.Builder().dns(inheritedDns).build()).client
+
+        assertEquals(addresses, client.dns.lookup("opencode.ai"))
     }
 
     @Test fun derivedClientUsesTheCallBudgetForReadsAndWrites() {

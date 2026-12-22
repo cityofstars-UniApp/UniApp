@@ -4,6 +4,7 @@ import com.cityofstars.uniapp.credentials.CredentialReader
 import com.cityofstars.uniapp.credentials.RestrictedCredentialAccess
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.Inet4Address
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -16,6 +17,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -39,6 +41,7 @@ class OpenCodeGo @RestrictedCredentialAccess internal constructor(
     callTimeoutMillis: Long = 60_000,
 ) : LlmService, LlmCatalog, LlmKeyValidator {
     internal val client = http.newBuilder()
+        .dns(Ipv4FirstDns(http.dns))
         .authenticator(Authenticator.NONE)
         .proxyAuthenticator(Authenticator.NONE)
         .retryOnConnectionFailure(false)
@@ -196,6 +199,12 @@ class OpenCodeGo @RestrictedCredentialAccess internal constructor(
             http: OkHttpClient,
         ): OpenCodeGo = OpenCodeGo(keyReader, model, systemPrompt, http, "https://opencode.ai/inference/go".toHttpUrl())
     }
+}
+
+private class Ipv4FirstDns(private val delegate: Dns) : Dns {
+    override fun lookup(hostname: String) = delegate.lookup(hostname)
+        .partition { it is Inet4Address }
+        .let { (ipv4, remaining) -> ipv4 + remaining }
 }
 
 private fun message(role: String, content: String) = JSONObject().put("role", role).put("content", content)
